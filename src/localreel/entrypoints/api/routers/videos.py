@@ -4,6 +4,7 @@ from uuid import UUID
 
 from dependency_injector.wiring import Provide, inject
 from fastapi import APIRouter, Depends, Query, status
+from fastapi.exceptions import RequestValidationError
 
 from localreel.containers import Container
 from localreel.domain.commands import RemoveVideo, RetryVideo, SubmitURL
@@ -22,7 +23,7 @@ from localreel.entrypoints.api.schemas.videos import (
     SubmitURLsRequest,
 )
 from localreel.service_layer.message_bus import MessageBus
-from localreel.views.dtos import QueuePage, SavedLink, VideoPage, VideoSort
+from localreel.views.dtos import QueuePage, SavedLink, VideoCard, VideoPage, VideoSort
 from localreel.views.videos import VideoView
 
 router = APIRouter()
@@ -137,9 +138,22 @@ def list_videos(
     view: Annotated[VideoView, Depends(Provide[Container.video_view])],
     sort: VideoSort = VideoSort.NEWEST,
     after: UUID | None = None,
+    before: UUID | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 24,
 ) -> VideoPage:
-    return view.list_videos(sort=sort, after=after, limit=limit)
+    if after is not None and before is not None:
+        # The shape of FastAPI's own 422, which the schema declares.
+        raise RequestValidationError(
+            [
+                {
+                    "type": "value_error",
+                    "loc": ("query", "before"),
+                    "msg": "Give after or before, not both",
+                    "input": str(before),
+                }
+            ]
+        )
+    return view.list_videos(sort=sort, after=after, before=before, limit=limit)
 
 
 @router.get("/videos/queue")
@@ -149,3 +163,16 @@ def list_queue(
     limit: Annotated[int, Query(ge=1, le=100)] = 24,
 ) -> QueuePage:
     return view.list_queue(limit=limit)
+
+
+# After /videos/queue: this path would take that one.
+@router.get("/videos/{video_id}")
+@inject
+def get_video(
+    video_id: UUID,
+    view: Annotated[VideoView, Depends(Provide[Container.video_view])],
+) -> VideoCard:
+    card = view.get_video(video_id)
+    if card is None:
+        raise VideoNotFound(f"Video {video_id} not found")
+    return card

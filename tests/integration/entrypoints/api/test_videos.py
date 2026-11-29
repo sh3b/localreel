@@ -16,7 +16,9 @@ class TestSubmitURL:
     def test_returns_202_and_persists_a_pending_video(
         self, client: TestClient, session: Session
     ) -> None:
-        response = client.post("/api/videos", json={"url": "https://youtu.be/jNQXAC9IVRw"})
+        response = client.post(
+            "/api/videos", json={"url": "https://youtu.be/jNQXAC9IVRw"}
+        )
 
         assert response.status_code == 202
         row = session.scalars(select(VideoORM)).one()
@@ -40,7 +42,9 @@ class TestSubmitURL:
         client.post("/api/videos", json={"url": "https://youtu.be/jNQXAC9IVRw"})
         monkeypatch.setattr(PostgresVideoRepository, "exists", lambda *_, **__: False)
 
-        response = client.post("/api/videos", json={"url": "https://youtu.be/jNQXAC9IVRw"})
+        response = client.post(
+            "/api/videos", json={"url": "https://youtu.be/jNQXAC9IVRw"}
+        )
 
         assert response.status_code == 202
         assert len(session.scalars(select(VideoORM)).all()) == 1
@@ -430,6 +434,25 @@ class TestListVideos:
         assert [card["id"] for card in second["items"]] == [str(newer.id)]
         assert second["next_cursor"] is None
 
+    def test_pages_back_with_before(self, client: TestClient, session: Session) -> None:
+        older = self._ready(session, "https://youtu.be/jNQXAC9IVRw")
+        newer = self._ready(session, "https://youtu.be/dQw4w9WgXcQ")
+
+        page = client.get("/api/videos", params={"before": str(older.id)}).json()
+
+        assert [card["id"] for card in page["items"]] == [str(newer.id)]
+        assert page["next_cursor"] is None
+
+    def test_rejects_after_with_before(self, client: TestClient) -> None:
+        response = client.get(
+            "/api/videos", params={"after": str(uuid7()), "before": str(uuid7())}
+        )
+
+        assert response.status_code == 422
+        [error] = response.json()["detail"]
+        assert error["loc"] == ["query", "before"]
+        assert error["msg"] == "Give after or before, not both"
+
     @staticmethod
     def _ready(session: Session, source_url: str) -> Video:
         repository = PostgresVideoRepository(session)
@@ -444,3 +467,38 @@ class TestListVideos:
         repository.save(video)
         session.commit()
         return video
+
+
+class TestGetVideo:
+    def test_returns_a_ready_video_as_a_card(
+        self, client: TestClient, session: Session
+    ) -> None:
+        video = TestListVideos._ready(session, "https://youtu.be/jNQXAC9IVRw")
+
+        response = client.get(f"/api/videos/{video.id}")
+
+        assert response.status_code == 200
+        assert response.json() == client.get("/api/videos").json()["items"][0]
+
+    def test_a_video_that_is_not_ready_returns_404(
+        self, client: TestClient, session: Session
+    ) -> None:
+        video = VideoFactory.build()
+        PostgresVideoRepository(session).add(video)
+        session.commit()
+
+        response = client.get(f"/api/videos/{video.id}")
+
+        assert response.status_code == 404
+        assert response.json() == {"detail": f"Video {video.id} not found"}
+
+    def test_a_removed_video_returns_404(
+        self, client: TestClient, session: Session
+    ) -> None:
+        video = TestListVideos._ready(session, "https://youtu.be/jNQXAC9IVRw")
+        client.delete(f"/api/videos/{video.id}")
+
+        assert client.get(f"/api/videos/{video.id}").status_code == 404
+
+    def test_the_queue_is_not_taken_for_a_video_id(self, client: TestClient) -> None:
+        assert client.get("/api/videos/queue").status_code == 200
