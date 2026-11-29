@@ -2,9 +2,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { VideoCard, VideoPage } from '#lib/api/client.ts';
 import { VideoStream, type PageRequest } from './stream.svelte.ts';
 
+// A video's id is a UUID; the number is its last part.
+function id(n: number): string {
+	return `00000000-0000-7000-8000-${String(n).padStart(12, '0')}`;
+}
+
 function card(n: number): VideoCard {
 	return {
-		id: `id-${n}`,
+		id: id(n),
 		title: `Video ${n}`,
 		uploader: null,
 		uploader_url: null,
@@ -19,16 +24,26 @@ function card(n: number): VideoCard {
 	};
 }
 
-// A server holding `total` videos, answering pages like GET /videos.
+// A server holding `total` videos, answering like GET /videos and
+// GET /videos/{id}.
 function fakeServer(total: number) {
 	const requests: PageRequest[] = [];
 	const all = Array.from({ length: total }, (_, i) => card(i));
 	function page(request: PageRequest): Promise<VideoPage> {
 		requests.push(request);
+		if (request.before) {
+			const end = all.findIndex((c) => c.id === request.before);
+			const items = all.slice(Math.max(0, end - request.limit), end);
+			const more = end - request.limit > 0;
+			return Promise.resolve({ items, next_cursor: more ? items[0].id : null });
+		}
 		const start = request.after ? all.findIndex((c) => c.id === request.after) + 1 : 0;
 		const items = all.slice(start, start + request.limit);
 		const more = start + request.limit < all.length;
 		return Promise.resolve({ items, next_cursor: more ? items[items.length - 1].id : null });
+	}
+	function video(id: string): Promise<VideoCard | null> {
+		return Promise.resolve(all.find((c) => c.id === id) ?? null);
 	}
 	function remove(id: string): Promise<void> {
 		all.splice(
@@ -41,10 +56,11 @@ function fakeServer(total: number) {
 	function add(n: number) {
 		all.unshift(card(n));
 	}
-	return { page, remove, add, requests };
+	return { page, video, remove, add, requests };
 }
 
-const neverRemoves = () => Promise.resolve();
+// For a test's own `page`: the server's other calls, doing nothing.
+const otherCalls = { video: () => Promise.resolve(null), remove: () => Promise.resolve() };
 
 describe('VideoStream', () => {
 	afterEach(() => {
@@ -71,7 +87,7 @@ describe('VideoStream', () => {
 		await stream.go(21);
 
 		expect(stream.items).toHaveLength(30);
-		expect(server.requests[1].after).toBe('id-23');
+		expect(server.requests[1].after).toBe(id(23));
 		expect(stream.complete).toBe(true);
 	});
 
@@ -107,7 +123,7 @@ describe('VideoStream', () => {
 
 		await stream.refresh();
 
-		expect(stream.items.map((v) => v.id)).toEqual(['id-99', 'id-0', 'id-1', 'id-2']);
+		expect(stream.items.map((v) => v.id)).toEqual([id(99), id(0), id(1), id(2)]);
 		expect(stream.complete).toBe(true);
 	});
 
@@ -120,14 +136,14 @@ describe('VideoStream', () => {
 
 		await stream.refresh();
 
-		expect(stream.current?.id).toBe('id-2');
+		expect(stream.current?.id).toBe(id(2));
 	});
 
 	it('stays on a video opened while the list was loading again', async () => {
 		const server = fakeServer(5);
 		const answers: Array<() => void> = [];
 		const stream = new VideoStream({
-			remove: neverRemoves,
+			...otherCalls,
 			page: (request) => new Promise((resolve) => answers.push(() => resolve(server.page(request))))
 		});
 		const loaded = stream.ensureLoaded();
@@ -139,7 +155,7 @@ describe('VideoStream', () => {
 		answers.shift()?.();
 		await refreshed;
 
-		expect(stream.current?.id).toBe('id-3');
+		expect(stream.current?.id).toBe(id(3));
 	});
 
 	it('starts at the top when the video shown is past the first page', async () => {
@@ -158,7 +174,7 @@ describe('VideoStream', () => {
 		const server = fakeServer(3);
 		let fail = false;
 		const stream = new VideoStream({
-			remove: neverRemoves,
+			...otherCalls,
 			page: (request) =>
 				fail ? Promise.reject(new Error('The server did not answer.')) : server.page(request)
 		});
@@ -175,7 +191,7 @@ describe('VideoStream', () => {
 		const answers: Array<() => void> = [];
 		const all = fakeServer(3);
 		const stream = new VideoStream({
-			remove: neverRemoves,
+			...otherCalls,
 			page: (request) => new Promise((resolve) => answers.push(() => resolve(all.page(request))))
 		});
 
@@ -195,7 +211,7 @@ describe('VideoStream', () => {
 		const server = fakeServer(30);
 		let failNext = false;
 		const stream = new VideoStream({
-			remove: neverRemoves,
+			...otherCalls,
 			page: (request) => {
 				if (failNext) {
 					failNext = false;
@@ -218,7 +234,7 @@ describe('VideoStream', () => {
 		const server = fakeServer(30);
 		const answers: Array<() => void> = [];
 		const stream = new VideoStream({
-			remove: neverRemoves,
+			...otherCalls,
 			page: (request) => new Promise((resolve) => answers.push(() => resolve(server.page(request))))
 		});
 		const loaded = stream.ensureLoaded();
@@ -236,7 +252,7 @@ describe('VideoStream', () => {
 
 	it('keeps what it has and reports when a page fails', async () => {
 		const stream = new VideoStream({
-			remove: neverRemoves,
+			...otherCalls,
 			page: () => Promise.reject(new Error('The server did not answer.'))
 		});
 
@@ -253,10 +269,10 @@ describe('VideoStream', () => {
 		await stream.ensureLoaded();
 		await stream.go(3);
 
-		await stream.remove('id-1');
+		await stream.remove(id(1));
 
-		expect(stream.items.map((v) => v.id)).toEqual(['id-0', 'id-2', 'id-3', 'id-4']);
-		expect(stream.current?.id).toBe('id-3');
+		expect(stream.items.map((v) => v.id)).toEqual([id(0), id(2), id(3), id(4)]);
+		expect(stream.current?.id).toBe(id(3));
 		expect(stream.removing).toBe(false);
 	});
 
@@ -265,11 +281,11 @@ describe('VideoStream', () => {
 		await stream.ensureLoaded();
 		await stream.go(1);
 
-		await stream.remove('id-1');
-		expect(stream.current?.id).toBe('id-2');
+		await stream.remove(id(1));
+		expect(stream.current?.id).toBe(id(2));
 
-		await stream.remove('id-2');
-		expect(stream.current?.id).toBe('id-0');
+		await stream.remove(id(2));
+		expect(stream.current?.id).toBe(id(0));
 	});
 
 	it('loads the next page when a removal leaves the list short', async () => {
@@ -279,10 +295,10 @@ describe('VideoStream', () => {
 		await stream.go(20);
 		expect(stream.items).toHaveLength(24);
 
-		await stream.remove('id-20');
+		await stream.remove(id(20));
 
 		expect(stream.items).toHaveLength(29);
-		expect(stream.current?.id).toBe('id-21');
+		expect(stream.current?.id).toBe(id(21));
 	});
 
 	it('keeps the video and reports when the server does not remove it', async () => {
@@ -292,7 +308,7 @@ describe('VideoStream', () => {
 		});
 		await stream.ensureLoaded();
 
-		await stream.remove('id-1');
+		await stream.remove(id(1));
 
 		expect(stream.items).toHaveLength(3);
 		expect([stream.removeFailed, stream.removing]).toEqual([true, false]);
@@ -309,7 +325,7 @@ describe('VideoStream', () => {
 		});
 		await stream.ensureLoaded();
 
-		const removed = stream.remove('id-1');
+		const removed = stream.remove(id(1));
 		await vi.advanceTimersByTimeAsync(10_000);
 		await removed;
 
@@ -320,7 +336,7 @@ describe('VideoStream', () => {
 	it('gives up on a page the server never answers', async () => {
 		vi.useFakeTimers();
 		const stream = new VideoStream({
-			remove: neverRemoves,
+			...otherCalls,
 			page: (_request, signal) =>
 				new Promise((_, reject) => {
 					signal.addEventListener('abort', () => reject(new Error('aborted')));
@@ -333,5 +349,207 @@ describe('VideoStream', () => {
 
 		expect(stream.loadFailed).toBe(true);
 		expect(stream.loading).toBe(false);
+	});
+
+	it('opens at a video in the middle, with the videos before and after it', async () => {
+		const server = fakeServer(60);
+		const stream = new VideoStream(server);
+
+		const opened = await stream.openAt(id(30), 'newest');
+
+		expect(opened).toBe('shown');
+		expect(stream.current?.id).toBe(id(30));
+		expect(stream.items.map((v) => v.id)).toEqual(Array.from({ length: 49 }, (_, i) => id(i + 6)));
+		expect(stream.fromStart).toBe(false);
+		expect(server.requests.map((r) => [r.after, r.before])).toEqual([
+			[id(30), null],
+			[null, id(30)]
+		]);
+	});
+
+	it('loads earlier videos when the feed nears the start, and stays on its video', async () => {
+		const server = fakeServer(60);
+		const stream = new VideoStream(server);
+		await stream.openAt(id(30), 'newest');
+
+		await stream.go(1);
+
+		expect(stream.current?.id).toBe(id(7));
+		expect(stream.items[0].id).toBe(id(0));
+		expect(stream.fromStart).toBe(true);
+	});
+
+	it('finishes a move before the first loaded video once the page before is in', async () => {
+		const server = fakeServer(30);
+		let failEarlier = true;
+		const stream = new VideoStream({
+			...server,
+			page: (request) => {
+				if (request.before && failEarlier) {
+					failEarlier = false;
+					return Promise.reject(new Error('The server did not answer.'));
+				}
+				return server.page(request);
+			}
+		});
+		await stream.openAt(id(10), 'newest');
+		expect(stream.position).toBe(0);
+		expect(stream.earlierFailed).toBe(true);
+
+		await stream.step(-1);
+
+		expect(stream.current?.id).toBe(id(9));
+		expect(stream.earlierFailed).toBe(false);
+	});
+
+	it('takes no earlier page that lands after a reload from the top', async () => {
+		const server = fakeServer(60);
+		const answers: Array<() => void> = [];
+		let failEarlier = true;
+		const stream = new VideoStream({
+			...server,
+			page: (request) => {
+				if (request.before && failEarlier) {
+					failEarlier = false;
+					return Promise.reject(new Error('The server did not answer.'));
+				}
+				if (!answers.length && !request.before && request.after) return server.page(request);
+				return new Promise((resolve) => answers.push(() => resolve(server.page(request))));
+			}
+		});
+		await stream.openAt(id(30), 'newest');
+
+		// The reload from the top is asked first, the page before right after.
+		const refreshed = stream.refresh();
+		const moved = stream.step(-1);
+		await vi.waitFor(() => expect(answers).toHaveLength(2));
+		answers.forEach((answer) => answer());
+		await Promise.all([refreshed, moved]);
+
+		const ids = stream.items.map((v) => v.id);
+		expect(ids).toHaveLength(new Set(ids).size);
+		expect(stream.fromStart).toBe(true);
+	});
+
+	it('takes an id that is not a video as gone, without asking the server', async () => {
+		const server = fakeServer(5);
+		const video = vi.fn(server.video);
+		const stream = new VideoStream({ ...server, video });
+
+		expect(await stream.openAt('queue', 'newest')).toBe('gone');
+
+		expect(video).not.toHaveBeenCalled();
+		await vi.waitFor(() => expect(stream.current?.id).toBe(id(0)));
+	});
+
+	it('moves to a video it has loaded already', async () => {
+		const server = fakeServer(5);
+		const stream = new VideoStream(server);
+		await stream.ensureLoaded();
+
+		const opened = await stream.openAt(id(3), 'newest');
+
+		expect(opened).toBe('shown');
+		expect(stream.current?.id).toBe(id(3));
+		expect(server.requests).toHaveLength(1);
+	});
+
+	it('loads the video again in the order asked', async () => {
+		const server = fakeServer(5);
+		const stream = new VideoStream(server);
+		await stream.ensureLoaded();
+
+		await stream.openAt(id(3), 'oldest');
+
+		expect(stream.sort).toBe('oldest');
+		expect(server.requests.at(-1)?.sort).toBe('oldest');
+	});
+
+	it('starts at the top when the video is gone', async () => {
+		const stream = new VideoStream(fakeServer(5));
+
+		const opened = await stream.openAt('019a0000-0000-7000-8000-000000000000', 'newest');
+
+		expect(opened).toBe('gone');
+		await vi.waitFor(() => expect(stream.current?.id).toBe(id(0)));
+		expect(stream.fromStart).toBe(true);
+	});
+
+	it('drops an earlier page that answers after a restart', async () => {
+		const server = fakeServer(60);
+		const answers: Array<() => void> = [];
+		const stream = new VideoStream({
+			...server,
+			page: (request) =>
+				request.before
+					? new Promise((resolve) => answers.push(() => resolve(server.page(request))))
+					: server.page(request)
+		});
+		const opened = stream.openAt(id(30), 'newest');
+		await vi.waitFor(() => expect(answers).toHaveLength(1));
+
+		await stream.restart('newest');
+		answers.shift()?.();
+		await opened;
+
+		expect(stream.items[0].id).toBe(id(0));
+		expect(stream.current?.id).toBe(id(0));
+	});
+
+	it('runs from the first video again once loaded from the top', async () => {
+		const stream = new VideoStream(fakeServer(60));
+		await stream.openAt(id(30), 'newest');
+
+		await stream.refresh();
+
+		expect(stream.fromStart).toBe(true);
+		expect(stream.current?.id).toBe(id(0));
+	});
+
+	it('still loads earlier videos after a reload from the top fails', async () => {
+		const server = fakeServer(60);
+		let failTop = false;
+		const answers: Array<() => void> = [];
+		const stream = new VideoStream({
+			...server,
+			page: (request) => {
+				if (failTop && !request.after && !request.before) {
+					return Promise.reject(new Error('The server did not answer.'));
+				}
+				if (request.before && !answers.length && failTop) {
+					return new Promise((resolve) => answers.push(() => resolve(server.page(request))));
+				}
+				return server.page(request);
+			}
+		});
+		await stream.openAt(id(30), 'newest');
+		await stream.go(30);
+		failTop = true;
+		const earlier = stream.loadEarlier();
+
+		await stream.refresh();
+		answers.forEach((answer) => answer());
+		await earlier;
+		await stream.go(0);
+
+		expect(stream.fromStart).toBe(true);
+		expect(stream.items[0].id).toBe(id(0));
+	});
+
+	it('reports a failed page before the list only near its start', async () => {
+		const server = fakeServer(60);
+		const stream = new VideoStream({
+			...server,
+			page: (request) =>
+				request.before
+					? Promise.reject(new Error('The server did not answer.'))
+					: server.page(request)
+		});
+		await stream.openAt(id(30), 'newest');
+		expect([stream.earlierFailed, stream.nearStart]).toEqual([true, true]);
+
+		await stream.go(10);
+
+		expect(stream.nearStart).toBe(false);
 	});
 });

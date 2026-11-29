@@ -1,22 +1,47 @@
 import { api, type VideoCard, type VideoPage, type VideoSort } from '#lib/api/client.ts';
 import { withTimeout } from '#lib/api/timeout.ts';
 
-export type PageRequest = { sort: VideoSort; after: string | null; limit: number };
+// `after` pages forward and `before` back; at most one of them is set.
+export type PageRequest = {
+	sort: VideoSort;
+	after: string | null;
+	before: string | null;
+	limit: number;
+};
+
+// What opening a link did: showed the video, found it gone, or could not ask.
+export type Opened = 'shown' | 'gone' | 'failed';
 
 export type StreamServer = {
 	page: (request: PageRequest, signal: AbortSignal) => Promise<VideoPage>;
+	// One ready video, or null when it is not one (any longer).
+	video: (id: string, signal: AbortSignal) => Promise<VideoCard | null>;
 	remove: (id: string, signal: AbortSignal) => Promise<void>;
 };
 
 const PAGE_SIZE = 24;
+// A video's id is a UUID. Anything else is no video, and asking for it could
+// reach another endpoint (`/api/videos/queue`).
+const VIDEO_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// How close to either end of the loaded list a move loads the next page.
+const NEAR = 3;
 
 const fromApi: StreamServer = {
-	async page({ sort, after, limit }, signal) {
+	async page({ sort, after, before, limit }, signal) {
 		const { data, error } = await api.GET('/api/videos', {
-			params: { query: { sort, after, limit } },
+			params: { query: { sort, after, before, limit } },
 			signal
 		});
 		if (error || !data) throw new Error('The server did not answer.');
+		return data;
+	},
+	async video(id, signal) {
+		const { data, response } = await api.GET('/api/videos/{video_id}', {
+			params: { path: { video_id: id } },
+			signal
+		});
+		if (response.status === 404) return null;
+		if (!data) throw new Error('The server did not answer.');
 		return data;
 	},
 	async remove(id, signal) {
@@ -37,12 +62,18 @@ export class VideoStream {
 	sort = $state<VideoSort>('newest');
 	position = $state(0);
 	complete = $state(false);
+	// The list runs from the first video, so nothing comes before it. False
+	// only after `openAt` started it in the middle.
+	fromStart = $state(true);
 	loading = $state(false);
 	loadFailed = $state(false);
+	// The page before the list failed; `loadFailed` is the page after it.
+	earlierFailed = $state(false);
 	removing = $state(false);
 	removeFailed = $state(false);
 
 	#cursor: string | null = null;
+	#earlierCursor: string | null = null;
 	#started = false;
 	// Bumped by every restart. A page only lands in the list if no restart
 	// happened while it loaded; otherwise it belongs to the old list.
@@ -50,6 +81,9 @@ export class VideoStream {
 	// The load in flight, so a second caller can wait for it instead of
 	// returning before the page is in.
 	#pending: Promise<void> = Promise.resolve();
+	// The same two for the page before the list.
+	#loadingEarlier = false;
+	#pendingEarlier: Promise<void> = Promise.resolve();
 	#server: StreamServer;
 
 	constructor(server: StreamServer = fromApi) {
@@ -64,6 +98,15 @@ export class VideoStream {
 		return this.items[this.position + 1];
 	}
 
+	// Close enough to either end of the loaded list to load the page beyond it.
+	get nearEnd(): boolean {
+		return this.items.length - this.position <= NEAR;
+	}
+
+	get nearStart(): boolean {
+		return !this.fromStart && this.position < NEAR;
+	}
+
 	get atEnd(): boolean {
 		return this.complete && this.position >= this.items.length - 1;
 	}
@@ -73,16 +116,60 @@ export class VideoStream {
 	}
 
 	async restart(sort: VideoSort): Promise<void> {
+		this.#reset(sort);
+		await this.loadMore();
+	}
+
+	// Shows the video with this id, in this order, with the videos around it.
+	// When it is gone, the list starts at the top.
+	async openAt(id: string, sort: VideoSort): Promise<Opened> {
+		const index = this.items.findIndex((video) => video.id === id);
+		if (this.#started && this.sort === sort && index !== -1) {
+			await this.go(index);
+			return 'shown';
+		}
+		this.#reset(sort);
+		const generation = this.#generation;
+		this.loading = true;
+		let video: VideoCard | null;
+		try {
+			video = VIDEO_ID.test(id)
+				? await withTimeout((signal) => this.#server.video(id, signal))
+				: null;
+		} catch {
+			if (generation === this.#generation) [this.loadFailed, this.loading] = [true, false];
+			return 'failed';
+		}
+		// A restart took over meanwhile: nothing left to report.
+		if (generation !== this.#generation) return 'shown';
+		this.loading = false;
+		// Said before the top page lands, so the page never shows it first.
+		if (video === null) {
+			void this.loadMore();
+			return 'gone';
+		}
+		this.items = [video];
+		this.fromStart = false;
+		this.#cursor = video.id;
+		this.#earlierCursor = video.id;
+		await Promise.all([this.loadMore(), this.loadEarlier()]);
+		return 'shown';
+	}
+
+	#reset(sort: VideoSort): void {
 		this.#started = true;
 		this.#generation += 1;
 		this.sort = sort;
 		this.items = [];
 		this.position = 0;
 		this.complete = false;
+		this.fromStart = true;
 		this.loading = false;
+		this.#loadingEarlier = false;
 		this.loadFailed = false;
+		this.earlierFailed = false;
 		this.#cursor = null;
-		await this.loadMore();
+		this.#earlierCursor = null;
 	}
 
 	// Loads the first page again, to show videos that became ready since. The
@@ -91,6 +178,8 @@ export class VideoStream {
 	refresh(): Promise<void> {
 		if (!this.#started) return this.restart(this.sort);
 		this.#generation += 1;
+		// A page before the list still loading belongs to the old list.
+		this.#loadingEarlier = false;
 		this.#pending = this.#load(true);
 		return this.#pending;
 	}
@@ -103,7 +192,8 @@ export class VideoStream {
 
 	async #load(fromTop: boolean): Promise<void> {
 		const generation = this.#generation;
-		const request = { sort: this.sort, after: fromTop ? null : this.#cursor, limit: PAGE_SIZE };
+		const after = fromTop ? null : this.#cursor;
+		const request = { sort: this.sort, after, before: null, limit: PAGE_SIZE };
 		this.loading = true;
 		this.loadFailed = false;
 		try {
@@ -117,6 +207,9 @@ export class VideoStream {
 					0,
 					page.items.findIndex((video) => video.id === shown)
 				);
+				this.fromStart = true;
+				this.earlierFailed = false;
+				this.#earlierCursor = null;
 			} else {
 				this.items = [...this.items, ...page.items];
 			}
@@ -127,6 +220,35 @@ export class VideoStream {
 			this.loadFailed = true;
 		} finally {
 			if (generation === this.#generation) this.loading = false;
+		}
+	}
+
+	// Loads the page before the list and puts it in front, moving the
+	// position along so the same video stays shown.
+	loadEarlier(): Promise<void> {
+		if (this.fromStart) return Promise.resolve();
+		if (!this.#loadingEarlier) this.#pendingEarlier = this.#loadEarlier();
+		return this.#pendingEarlier;
+	}
+
+	async #loadEarlier(): Promise<void> {
+		const generation = this.#generation;
+		const request = { sort: this.sort, after: null, before: this.#earlierCursor, limit: PAGE_SIZE };
+		this.#loadingEarlier = true;
+		this.earlierFailed = false;
+		try {
+			const page = await withTimeout((signal) => this.#server.page(request, signal));
+			// A reload from the top landed meanwhile: the list runs from the
+			// first video now, and this page is already in it.
+			if (generation !== this.#generation || this.fromStart) return;
+			this.items = [...page.items, ...this.items];
+			this.position += page.items.length;
+			this.#earlierCursor = page.next_cursor;
+			this.fromStart = page.next_cursor === null;
+		} catch {
+			if (generation === this.#generation) this.earlierFailed = true;
+		} finally {
+			if (generation === this.#generation) this.#loadingEarlier = false;
 		}
 	}
 
@@ -151,16 +273,18 @@ export class VideoStream {
 		await this.go(this.position);
 	}
 
-	// Moves the feed, and loads the next page well before it is needed.
+	// Moves the feed, and loads the page after or before the list well before
+	// it is needed.
 	async go(index: number): Promise<void> {
-		this.position = this.#clamp(index);
-		if (this.items.length - this.position > 3) return;
-		const before = this.position;
-		await this.loadMore();
-		// Asked to move past the last loaded video (its page failed or is still
-		// loading): finish the move now that the page is in, unless the feed
-		// moved meanwhile.
-		if (this.position === before) this.position = this.#clamp(index);
+		const target = this.#clamp(index);
+		this.position = target;
+		if (!this.nearEnd && !this.nearStart) return;
+		const shown = this.current?.id;
+		await Promise.all([this.nearEnd && this.loadMore(), this.nearStart && this.loadEarlier()]);
+		// Asked to move past either end of the loaded list (its page failed or
+		// is still loading): finish the move now that the page is in, unless the
+		// feed moved meanwhile. A page put in front moved the position along.
+		if (this.current?.id === shown) this.position = this.#clamp(index + this.position - target);
 	}
 
 	async step(delta: 1 | -1): Promise<void> {
