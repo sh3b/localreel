@@ -14,13 +14,23 @@
 	import { shapeOf } from '#lib/videos/format.ts';
 	import { readSoundOn, saveSoundOn } from '#lib/videos/sound.ts';
 	import { stream } from '#lib/videos/stream.svelte.ts';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { navigating } from '$app/state';
 
 	const SKIP_SEC = 5;
+	// The keys of the panels that take the video's place.
+	const PANEL_KEYS = new Set(['j', 'ArrowDown', 'k', 'ArrowUp', 'g']);
 
 	let muted = $state(true);
 	let paused = $state(false);
 	let finished = $state(false);
+	// A link is being opened; then, whether it named a video that is no
+	// longer in the library.
+	let opening = $state(false);
+	let missing = $state(false);
+	// Opening the link failed, so "try again" opens it again.
+	let linkFailed = false;
 	let fullscreen = $state(false);
 	// iPhone Safari has no element fullscreen: no button, and f does nothing.
 	let canFullscreen = $state(false);
@@ -70,7 +80,7 @@
 			{ keys: 'm', action: 'sound' },
 			{ keys: 'x', action: 'remove' }
 		];
-		void stream.ensureLoaded();
+		void open();
 		return () => {
 			clearTimeout(hideTimer);
 			clearTimeout(wheelQuiet);
@@ -78,7 +88,46 @@
 		};
 	});
 
+	// A link names a video (`?v=`) and its order (`sort`, when not the
+	// default). Without one the Feed shows what it showed last.
+	// Read from `location`: the address the Feed writes is shallow, and
+	// `page.url` keeps the one the page was opened with.
+	async function open() {
+		const link = new URL(location.href).searchParams;
+		const id = link.get('v');
+		if (!id) return stream.ensureLoaded();
+		const sort = link.get('sort') === 'oldest' ? 'oldest' : 'newest';
+		opening = true;
+		const opened = await stream.openAt(id, sort);
+		opening = false;
+		missing = opened === 'gone';
+		linkFailed = opened === 'failed';
+	}
+
+	// Retries what failed: the link, or the list from the top.
+	function tryAgain() {
+		if (linkFailed) void open();
+		else void stream.restart(stream.sort);
+	}
+
+	// The address names the video shown, so a reload, a bookmark or Back from
+	// another page opens it again. Shallow, and replacing the history entry, so
+	// Back still leaves the Feed. Left alone while a link opens, while the panel
+	// says the linked video is gone, and during a navigation, which a write
+	// would cancel (the write itself counts as one: hence only when it differs).
+	$effect(() => {
+		if (!video || opening || missing || navigating.to) return;
+		const sort = stream.sort === 'newest' ? '' : `&sort=${stream.sort}`;
+		const address = resolve(`/?v=${video.id}${sort}`);
+		if (location.pathname + location.search === address) return;
+		void goto(address, { shallow: true, replace: true });
+	});
+
 	async function next() {
+		if (missing) {
+			missing = false;
+			return;
+		}
 		if (stream.atEnd) {
 			finished = true;
 			return;
@@ -87,7 +136,8 @@
 	}
 
 	async function previous() {
-		if (finished) {
+		if (missing || finished) {
+			missing = false;
 			finished = false;
 			return;
 		}
@@ -157,8 +207,11 @@
 		};
 		// Tab moves through the controls, so they show again first.
 		if (fullscreen && event.key === 'Tab') wake();
+		// A panel covers the video: only its keys work, so none acts on a video
+		// that is not shown.
+		if ((missing || finished) && !PANEL_KEYS.has(event.key)) return;
 		const action = actions[event.key];
-		if (!action || stream.items.length === 0) return;
+		if (!action || (stream.items.length === 0 && !missing)) return;
 		event.preventDefault();
 		void action();
 		if (fullscreen) wake();
@@ -197,14 +250,21 @@
 <svelte:window {onkeydown} />
 <svelte:document {onfullscreenchange} />
 
-{#if stream.items.length === 0}
-	{#if stream.loadFailed}
+{#if missing}
+	<StatePanel title="That video is no longer in your library.">
+		It was removed, or the link is not one of yours.
+		{#snippet actions()}
+			<button type="button" class={primaryButton} onclick={() => (missing = false)}>
+				<kbd>j</kbd> go to the Feed
+			</button>
+		{/snippet}
+	</StatePanel>
+{:else if stream.items.length === 0}
+	{#if stream.loadFailed || stream.earlierFailed}
 		<StatePanel title="The videos could not be loaded.">
 			The server did not answer. Check that it is running.
 			{#snippet actions()}
-				<button type="button" class={primaryButton} onclick={() => stream.restart(stream.sort)}>
-					try again
-				</button>
+				<button type="button" class={primaryButton} onclick={tryAgain}> try again </button>
 			{/snippet}
 		</StatePanel>
 	{:else if stream.complete}
@@ -219,7 +279,7 @@
 	{/if}
 {:else if finished}
 	<StatePanel title="You're all caught up.">
-		That was the last of {stream.items.length} videos. Nothing repeats until you start again.
+		That was the last video. Nothing repeats until you start again.
 		{#snippet actions()}
 			<button type="button" class={primaryButton} onclick={startOver}>
 				<kbd>g</kbd> back to the start
@@ -256,17 +316,21 @@
 			{ontouchend}
 			onmousemove={fullscreen ? wake : undefined}
 		>
-			{#if stream.loadFailed}
-				<!-- A later page failed; without this the feed just stops at the last loaded video. -->
-				<p class="absolute inset-x-0 top-0 z-10 bg-bg/80 p-3 text-center text-danger">
-					The next videos could not be loaded.
-					<button type="button" class={controlButton} onclick={() => stream.loadMore()}>
-						try again
-					</button>
-				</p>
-			{:else if stream.removeFailed}
+			{#if stream.removeFailed}
 				<p class="absolute inset-x-0 top-0 z-10 bg-bg/80 p-3 text-center text-danger">
 					The video could not be removed; try again.
+				</p>
+			{:else if stream.loadFailed || (stream.earlierFailed && stream.nearStart)}
+				<!-- A page after or before the list failed; without this the feed just stops at the last loaded video. -->
+				<p class="absolute inset-x-0 top-0 z-10 bg-bg/80 p-3 text-center text-danger">
+					{stream.loadFailed ? 'The next' : 'The earlier'} videos could not be loaded.
+					<button
+						type="button"
+						class={controlButton}
+						onclick={() => (stream.loadFailed ? stream.loadMore() : stream.loadEarlier())}
+					>
+						try again
+					</button>
 				</p>
 			{/if}
 			<div class={['flex h-full w-full items-center justify-center', LAYOUT[layout].stage]}>
