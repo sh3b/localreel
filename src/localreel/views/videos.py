@@ -1,7 +1,7 @@
-from typing import ClassVar, get_args
+from typing import Any, ClassVar, get_args
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, case, func, select
+from sqlalchemy import ColumnElement, Row, Select, case, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from localreel.adapters.orm import VideoORM
@@ -29,30 +29,82 @@ class VideoView:
         else_=func.coalesce(VideoORM.source_title, VideoORM.source_description),
     )
 
+    _OTHER_ORDER: ClassVar[dict[VideoSort, VideoSort]] = {
+        VideoSort.NEWEST: VideoSort.OLDEST,
+        VideoSort.OLDEST: VideoSort.NEWEST,
+    }
+
+    # Downloading and failed first: the video to watch and the ones to act on.
+    # A limit then only ever cuts off videos that are waiting.
+    _QUEUE_ORDER: ClassVar[ColumnElement[int]] = case(
+        {VideoStatus.DOWNLOADING: 0, VideoStatus.FAILED: 1},
+        value=VideoORM.status,
+        else_=2,
+    )
+
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
         self._session_factory = session_factory
 
-    def list_videos(
-        self, *, sort: VideoSort, after: UUID | None, limit: int
-    ) -> VideoPage:
-        query = (
-            select(
-                VideoORM.id,
-                self._TITLE.label("title"),
-                VideoORM.source_uploader,
-                VideoORM.source_uploader_url,
-                VideoORM.source_duration_sec,
-                VideoORM.source_width,
-                VideoORM.source_height,
-                VideoORM.source,
-                VideoORM.source_url,
-                VideoORM.file_path,
-                VideoORM.thumbnail_path,
-                VideoORM.created_at,
-            )
-            .where(VideoORM.status == VideoStatus.READY)
-            .limit(limit + 1)
+    def _card_query(self) -> Select[tuple[Any, ...]]:
+        return select(
+            VideoORM.id,
+            self._TITLE.label("title"),
+            VideoORM.source_uploader,
+            VideoORM.source_uploader_url,
+            VideoORM.source_duration_sec,
+            VideoORM.source_width,
+            VideoORM.source_height,
+            VideoORM.source,
+            VideoORM.source_url,
+            VideoORM.file_path,
+            VideoORM.thumbnail_path,
+            VideoORM.created_at,
+        ).where(VideoORM.status == VideoStatus.READY)
+
+    def _card(self, row: Row[tuple[Any, ...]]) -> VideoCard:
+        thumbnail_url = None
+        if row.thumbnail_path is not None:
+            thumbnail_url = self._MEDIA_URL_PREFIX + row.thumbnail_path
+        return VideoCard(
+            id=row.id,
+            title=row.title,
+            uploader=row.source_uploader,
+            uploader_url=row.source_uploader_url,
+            duration_sec=row.source_duration_sec,
+            width=row.source_width,
+            height=row.source_height,
+            source=row.source,
+            source_url=row.source_url,
+            saved_at=row.created_at,
+            playback_url=self._MEDIA_URL_PREFIX + row.file_path,
+            thumbnail_url=thumbnail_url,
         )
+
+    def get_video(self, video_id: UUID) -> VideoCard | None:
+        query = self._card_query().where(VideoORM.id == video_id)
+
+        with self._session_factory() as session:
+            row = session.execute(query).one_or_none()
+
+        return None if row is None else self._card(row)
+
+    def list_videos(
+        self,
+        *,
+        sort: VideoSort,
+        after: UUID | None,
+        before: UUID | None,
+        limit: int,
+    ) -> VideoPage:
+        if before is None:
+            return self._page(sort=sort, after=after, limit=limit)
+        # The page before a video is the page after it in the other order,
+        # flipped. Its cursor goes on backwards.
+        page = self._page(sort=self._OTHER_ORDER[sort], after=before, limit=limit)
+        return VideoPage(items=page.items[::-1], next_cursor=page.next_cursor)
+
+    def _page(self, *, sort: VideoSort, after: UUID | None, limit: int) -> VideoPage:
+        query = self._card_query().limit(limit + 1)
         if sort is VideoSort.NEWEST:
             query = query.order_by(VideoORM.id.desc())
             if after is not None:
@@ -70,36 +122,9 @@ class VideoView:
             rows = rows[:limit]
             next_cursor = rows[-1].id
 
-        cards = []
-        for row in rows:
-            thumbnail_url = None
-            if row.thumbnail_path is not None:
-                thumbnail_url = self._MEDIA_URL_PREFIX + row.thumbnail_path
-            cards.append(
-                VideoCard(
-                    id=row.id,
-                    title=row.title,
-                    uploader=row.source_uploader,
-                    uploader_url=row.source_uploader_url,
-                    duration_sec=row.source_duration_sec,
-                    width=row.source_width,
-                    height=row.source_height,
-                    source=row.source,
-                    source_url=row.source_url,
-                    saved_at=row.created_at,
-                    playback_url=self._MEDIA_URL_PREFIX + row.file_path,
-                    thumbnail_url=thumbnail_url,
-                )
-            )
-        return VideoPage(items=cards, next_cursor=next_cursor)
-
-    # Downloading and failed first: the video to watch and the ones to act on.
-    # A limit then only ever cuts off videos that are waiting.
-    _QUEUE_ORDER: ClassVar[ColumnElement[int]] = case(
-        {VideoStatus.DOWNLOADING: 0, VideoStatus.FAILED: 1},
-        value=VideoORM.status,
-        else_=2,
-    )
+        return VideoPage(
+            items=[self._card(row) for row in rows], next_cursor=next_cursor
+        )
 
     def list_queue(self, *, limit: int) -> QueuePage:
         # Window functions run before the limit, so every row carries the

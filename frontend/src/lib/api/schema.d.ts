@@ -80,7 +80,8 @@ export interface paths {
 			path?: never;
 			cookie?: never;
 		};
-		get?: never;
+		/** Get Video */
+		get: operations['get_video_api_videos__video_id__get'];
 		put?: never;
 		post?: never;
 		/** Remove Video */
@@ -253,6 +254,7 @@ export interface operations {
 			query?: {
 				sort?: components['schemas']['VideoSort'];
 				after?: string | null;
+				before?: string | null;
 				limit?: number;
 			};
 			header?: never;
@@ -394,6 +396,37 @@ export interface operations {
 				};
 				content: {
 					'application/json': unknown;
+				};
+			};
+		};
+	};
+	get_video_api_videos__video_id__get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				video_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['VideoCard'];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['HTTPValidationError'];
 				};
 			};
 		};

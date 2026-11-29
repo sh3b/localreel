@@ -1,4 +1,4 @@
-from uuid import UUID
+from uuid import UUID, uuid7
 
 from sqlalchemy.orm import Session
 
@@ -71,7 +71,9 @@ class TestListVideos:
         middle = self._ready(session, "https://youtu.be/dQw4w9WgXcQ")
         newest = self._ready(session, "https://youtu.be/9bZkp7q19f0")
 
-        page = video_view.list_videos(sort=VideoSort.NEWEST, after=None, limit=2)
+        page = video_view.list_videos(
+            sort=VideoSort.NEWEST, after=None, before=None, limit=2
+        )
 
         assert [card.id for card in page.items] == [newest.id, middle.id]
         assert page.next_cursor == middle.id
@@ -82,7 +84,9 @@ class TestListVideos:
         self._ready(session, "https://youtu.be/jNQXAC9IVRw")
         self._ready(session, "https://youtu.be/dQw4w9WgXcQ")
 
-        page = video_view.list_videos(sort=VideoSort.NEWEST, after=None, limit=2)
+        page = video_view.list_videos(
+            sort=VideoSort.NEWEST, after=None, before=None, limit=2
+        )
 
         assert len(page.items) == 2
         assert page.next_cursor is None
@@ -108,6 +112,56 @@ class TestListVideos:
         cards = self._cards(video_view, sort=VideoSort.OLDEST, after=middle.id)
 
         assert [card.id for card in cards] == [newest.id]
+
+    def test_goes_back_from_the_cursor_newest_first(
+        self, session: Session, video_view: VideoView
+    ) -> None:
+        self._ready(session, "https://youtu.be/jNQXAC9IVRw")
+        middle = self._ready(session, "https://youtu.be/dQw4w9WgXcQ")
+        newer = self._ready(session, "https://youtu.be/9bZkp7q19f0")
+        newest = self._ready(session, "https://youtu.be/kJQP7kiw5Fk")
+
+        cards = self._cards(video_view, before=middle.id)
+
+        assert [card.id for card in cards] == [newest.id, newer.id]
+
+    def test_goes_back_from_the_cursor_oldest_first(
+        self, session: Session, video_view: VideoView
+    ) -> None:
+        oldest = self._ready(session, "https://youtu.be/jNQXAC9IVRw")
+        older = self._ready(session, "https://youtu.be/dQw4w9WgXcQ")
+        middle = self._ready(session, "https://youtu.be/9bZkp7q19f0")
+
+        cards = self._cards(video_view, sort=VideoSort.OLDEST, before=middle.id)
+
+        assert [card.id for card in cards] == [oldest.id, older.id]
+
+    def test_a_full_page_back_points_to_the_one_before_it(
+        self, session: Session, video_view: VideoView
+    ) -> None:
+        middle = self._ready(session, "https://youtu.be/jNQXAC9IVRw")
+        newer = self._ready(session, "https://youtu.be/dQw4w9WgXcQ")
+        self._ready(session, "https://youtu.be/9bZkp7q19f0")
+
+        page = video_view.list_videos(
+            sort=VideoSort.NEWEST, after=None, before=middle.id, limit=1
+        )
+
+        assert [card.id for card in page.items] == [newer.id]
+        assert page.next_cursor == newer.id
+
+    def test_going_back_from_the_first_video_finds_nothing(
+        self, session: Session, video_view: VideoView
+    ) -> None:
+        self._ready(session, "https://youtu.be/jNQXAC9IVRw")
+        newest = self._ready(session, "https://youtu.be/dQw4w9WgXcQ")
+
+        page = video_view.list_videos(
+            sort=VideoSort.NEWEST, after=None, before=newest.id, limit=24
+        )
+
+        assert page.items == []
+        assert page.next_cursor is None
 
     def test_facebook_titles_come_from_the_description(
         self, session: Session, video_view: VideoView
@@ -151,8 +205,10 @@ class TestListVideos:
         video_view: VideoView,
         sort: VideoSort = VideoSort.NEWEST,
         after: UUID | None = None,
+        before: UUID | None = None,
     ) -> list[VideoCard]:
-        return video_view.list_videos(sort=sort, after=after, limit=24).items
+        page = video_view.list_videos(sort=sort, after=after, before=before, limit=24)
+        return page.items
 
     @staticmethod
     def _ready(
@@ -173,6 +229,30 @@ class TestListVideos:
         repository.save(video)
         session.commit()
         return video
+
+
+class TestGetVideo:
+    def test_returns_the_card_of_a_ready_video(
+        self, session: Session, video_view: VideoView
+    ) -> None:
+        video = TestListVideos._ready(session, "https://youtu.be/jNQXAC9IVRw")
+
+        card = video_view.get_video(video.id)
+
+        assert card is not None
+        assert card == TestListVideos._cards(video_view)[0]
+
+    def test_returns_nothing_for_a_video_that_is_not_ready(
+        self, session: Session, video_view: VideoView
+    ) -> None:
+        video = VideoFactory.build()
+        PostgresVideoRepository(session).add(video)
+        session.commit()
+
+        assert video_view.get_video(video.id) is None
+
+    def test_returns_nothing_for_an_unknown_id(self, video_view: VideoView) -> None:
+        assert video_view.get_video(uuid7()) is None
 
 
 class TestListQueue:
