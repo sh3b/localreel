@@ -36,7 +36,7 @@ class TestYtDlpDownloader:
             loaded = {key.lower() for key in ydl._ies}
 
         assert "generic" not in loaded
-        assert {"youtube", "tiktok", "tiktokvm", "facebook"} <= loaded
+        assert {"youtube", "tiktok", "tiktokvm", "facebook", "instagram"} <= loaded
 
     def test_retries_like_the_yt_dlp_command(self) -> None:
         options = YtDlpDownloader(Path("/downloads"))._options(uuid7())
@@ -229,6 +229,11 @@ class TestDownloadResult:
         result = self._result(extractor_key="Facebook", uploader_id="61575450508225")
 
         assert result.metadata.uploader_url == "https://www.facebook.com/61575450508225"
+
+    def test_an_instagram_uploader_is_linked_by_their_username(self) -> None:
+        result = self._result(extractor_key="Instagram", channel="instagram")
+
+        assert result.metadata.uploader_url == "https://www.instagram.com/instagram"
 
     def test_empty_links_from_yt_dlp_count_as_none(self) -> None:
         result = self._result(

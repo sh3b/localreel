@@ -19,6 +19,7 @@ class VideoSource(StrEnum):
     YOUTUBE = "YOUTUBE"
     TIKTOK = "TIKTOK"
     FACEBOOK = "FACEBOOK"
+    INSTAGRAM = "INSTAGRAM"
 
     @classmethod
     def from_url(cls, url: str) -> VideoSource:
@@ -52,6 +53,8 @@ class VideoSource(StrEnum):
                 return ("tiktok.com",)
             case VideoSource.FACEBOOK:
                 return ("facebook.com",)
+            case VideoSource.INSTAGRAM:
+                return ("instagram.com",)
 
 
 @dataclass(frozen=True)
@@ -65,6 +68,8 @@ class SourceURL:
 
     _YOUTUBE_ID: ClassVar[re.Pattern[str]] = re.compile(r"[A-Za-z0-9_-]{11}")
     _YOUTUBE_PATH_PREFIXES: ClassVar[tuple[str, ...]] = ("shorts", "embed", "live", "v")
+    _INSTAGRAM_ID: ClassVar[re.Pattern[str]] = re.compile(r"[A-Za-z0-9_-]+")
+    _INSTAGRAM_PATH_PREFIXES: ClassVar[tuple[str, ...]] = ("p", "reel", "reels", "tv")
 
     @classmethod
     def parse(cls, url: str) -> SourceURL:
@@ -72,6 +77,8 @@ class SourceURL:
         parts = urlsplit(url)
         if source is VideoSource.YOUTUBE:
             key = f"youtube:{cls._youtube_id(url)}"
+        elif source is VideoSource.INSTAGRAM:
+            key = f"instagram:{cls._instagram_id(url)}"
         else:
             host = (parts.hostname or "").removeprefix("www.").removeprefix("m.")
             query = f"?{parts.query}" if parts.query else ""
@@ -92,6 +99,25 @@ class SourceURL:
             candidate = segments[1]
         if not cls._YOUTUBE_ID.fullmatch(candidate):
             raise UnsupportedSource(f"Not a YouTube video URL: {url}")
+        return candidate
+
+    @classmethod
+    def _instagram_id(cls, url: str) -> str:
+        # A post, reel or video, also under its author's name
+        # (/<name>/reel/<id>). Rejects profiles, stories and share links:
+        # yt-dlp fetches none of them as one video.
+        segments = [s for s in urlsplit(url).path.split("/") if s]
+        if (
+            len(segments) >= 3
+            and segments[0] != "share"
+            and segments[1] in cls._INSTAGRAM_PATH_PREFIXES
+        ):
+            segments = segments[1:]
+        candidate = ""
+        if len(segments) >= 2 and segments[0] in cls._INSTAGRAM_PATH_PREFIXES:
+            candidate = segments[1]
+        if not cls._INSTAGRAM_ID.fullmatch(candidate):
+            raise UnsupportedSource(f"Not an Instagram video URL: {url}")
         return candidate
 
 

@@ -64,6 +64,7 @@ class YtDlpDownloader(AbstractDownloader):
                 "tiktok.*",
                 r"vm\.tiktok",
                 "facebook.*",
+                "instagram",
             ],
             # The yt-dlp command's defaults; as a library it retries nothing.
             "retries": 10,
@@ -81,11 +82,16 @@ class YtDlpDownloader(AbstractDownloader):
         # empty description, say); every text field saves it as None instead,
         # so a missing value is always NULL. Facebook gives only the
         # uploader's numeric id; facebook.com/<id> redirects to their page.
+        # Instagram gives no link, but its channel is the username.
         uploader_url = info.get("uploader_url") or info.get("channel_url") or None
         uploader_id = info.get("uploader_id")
         if uploader_url is None and info.get("extractor_key") == "Facebook":
             if uploader_id:
                 uploader_url = f"https://www.facebook.com/{uploader_id}"
+        channel = info.get("channel")
+        if uploader_url is None and info.get("extractor_key") == "Instagram":
+            if channel:
+                uploader_url = f"https://www.instagram.com/{channel}"
         return DownloadResult(
             file_path=self._relative(info["requested_downloads"][0]["filepath"]),
             thumbnail_path=self._relative(thumbnails[-1]) if thumbnails else None,

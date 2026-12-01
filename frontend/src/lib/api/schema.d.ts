@@ -239,7 +239,7 @@ export interface components {
 		 * VideoSource
 		 * @enum {string}
 		 */
-		VideoSource: 'YOUTUBE' | 'TIKTOK' | 'FACEBOOK';
+		VideoSource: 'YOUTUBE' | 'TIKTOK' | 'FACEBOOK' | 'INSTAGRAM';
 	};
 	responses: never;
 	parameters: never;

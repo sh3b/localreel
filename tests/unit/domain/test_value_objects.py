@@ -21,6 +21,8 @@ class TestVideoSourceFromUrl:
             ("https://vm.tiktok.com/abc/", VideoSource.TIKTOK),
             ("https://www.facebook.com/reel/123", VideoSource.FACEBOOK),
             ("https://www.facebook.com/watch?v=123", VideoSource.FACEBOOK),
+            ("https://www.instagram.com/reel/Chunk8-jurw/", VideoSource.INSTAGRAM),
+            ("https://instagram.com/p/Chunk8-jurw/", VideoSource.INSTAGRAM),
         ],
     )
     def test_detects_source(self, url: str, source: VideoSource) -> None:
@@ -79,6 +81,34 @@ class TestSourceURLKey:
         ],
     )
     def test_rejects_youtube_urls_that_are_not_one_video(self, url: str) -> None:
+        with pytest.raises(UnsupportedSource):
+            SourceURL.parse(url)
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "https://www.instagram.com/reel/Chunk8-jurw/",
+            "https://www.instagram.com/reel/Chunk8-jurw/?igsh=MWQ1ZGUxMzBkMA==",
+            "https://instagram.com/p/Chunk8-jurw/?utm_source=ig_web_copy_link",
+            "https://www.instagram.com/reels/Chunk8-jurw/",
+            "https://www.instagram.com/tv/Chunk8-jurw",
+            "https://www.instagram.com/instagram/reel/Chunk8-jurw/",
+        ],
+    )
+    def test_instagram_forms_share_one_key(self, url: str) -> None:
+        assert SourceURL.parse(url).key == "instagram:Chunk8-jurw"
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "https://www.instagram.com/instagram/",
+            "https://www.instagram.com/stories/instagram/3412345678901234567/",
+            "https://www.instagram.com/share/reel/BAHz1x2y3z/",
+            "https://www.instagram.com/explore/",
+            "https://www.instagram.com/reel/",
+        ],
+    )
+    def test_rejects_instagram_urls_that_are_not_one_video(self, url: str) -> None:
         with pytest.raises(UnsupportedSource):
             SourceURL.parse(url)
 
