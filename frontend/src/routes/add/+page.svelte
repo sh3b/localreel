@@ -169,7 +169,7 @@
 				</div>
 				<p class="leading-relaxed text-faint">
 					Links download in the background and appear in the feed once they are ready to play.
-					YouTube, TikTok and Facebook links are supported.
+					YouTube, TikTok, Facebook and Instagram links are supported.
 				</p>
 			</form>
 		{/if}

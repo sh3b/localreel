@@ -23,7 +23,7 @@ class VideoView:
 
     _TITLE: ClassVar[ColumnElement[str | None]] = case(
         (
-            VideoORM.source == VideoSource.FACEBOOK,
+            VideoORM.source.in_((VideoSource.FACEBOOK, VideoSource.INSTAGRAM)),
             func.coalesce(VideoORM.source_description, VideoORM.source_title),
         ),
         else_=func.coalesce(VideoORM.source_title, VideoORM.source_description),

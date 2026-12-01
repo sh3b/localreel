@@ -718,7 +718,8 @@
         "enum": [
           "YOUTUBE",
           "TIKTOK",
-          "FACEBOOK"
+          "FACEBOOK",
+          "INSTAGRAM"
         ],
         "title": "VideoSource"
       }

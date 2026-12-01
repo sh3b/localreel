@@ -3,8 +3,9 @@
 	import { titleOf } from '#lib/videos/format.ts';
 
 	// A video's title, wherever it shows. Clamped to a few lines with "…": a
-	// Facebook title is its whole caption, often paragraphs. A word longer than
-	// the line (a link as a title) wraps instead of running out.
+	// Facebook or Instagram title is its whole caption, often paragraphs. A
+	// word longer than the line (a link as a title) wraps instead of running
+	// out.
 	// hover: with a mouse, hovering shows all of it. Only where the title is
 	// the thing to read (the Feed details): over a grid of tiles it would pop
 	// up on every move, and over the video the mouse goes to the video.

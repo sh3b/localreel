@@ -8,9 +8,9 @@
 ![PostgreSQL 18](https://img.shields.io/badge/postgresql-18-4169E1?logo=postgresql&logoColor=white)
 ![Docker Compose](https://img.shields.io/badge/docker-compose-2496ED?logo=docker&logoColor=white)
 
-A self-hosted library for short videos. Paste links from YouTube, TikTok or
-Facebook; localreel downloads them and keeps them on your own disk, and you
-watch them in a feed or browse them in a library.
+A self-hosted library for short videos. Paste links from YouTube, TikTok,
+Facebook or Instagram; localreel downloads them and keeps them on your own
+disk, and you watch them in a feed or browse them in a library.
 
 ## How it works
 

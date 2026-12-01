@@ -178,6 +178,21 @@ class TestListVideos:
 
         assert card.title == "A caption worth reading"
 
+    def test_instagram_titles_come_from_the_description(
+        self, session: Session, video_view: VideoView
+    ) -> None:
+        self._ready(
+            session,
+            "https://www.instagram.com/reel/Chunk8-jurw/",
+            metadata=SourceMetadataFactory.build(
+                title="Video by instagram", description="A caption worth reading"
+            ),
+        )
+
+        [card] = self._cards(video_view)
+
+        assert card.title == "A caption worth reading"
+
     def test_falls_back_to_the_description_without_a_title(
         self, session: Session, video_view: VideoView
     ) -> None:
