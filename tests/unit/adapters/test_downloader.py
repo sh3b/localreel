@@ -113,6 +113,63 @@ class TestYtDlpDownloader:
 
         assert reason == "Requested format is not available"
 
+    def test_skips_each_item_of_a_post_before_fetching_it(self, tmp_path: Path) -> None:
+        options = YtDlpDownloader(tmp_path)._options(uuid7())
+        # A photo: yt-dlp fails one it fetches with "No video formats found".
+        photo = {"id": "1", "title": "A photo", "formats": []}
+        post = {
+            "_type": "playlist",
+            "id": "Chunk8-jurw",
+            "extractor": "instagram",
+            "extractor_key": "Instagram",
+            "entries": [photo],
+        }
+
+        with YoutubeDL(options) as ydl:
+            result = ydl.process_ie_result(post, download=True)
+
+        assert result["entries"] == []
+        assert list(tmp_path.iterdir()) == []
+
+    def test_a_video_of_its_own_is_not_skipped(self) -> None:
+        options = YtDlpDownloader(Path("/downloads"))._options(uuid7())
+        video = {
+            "id": "jNQXAC9IVRw",
+            "title": "Me at the zoo",
+            "extractor": "youtube",
+            "extractor_key": "Youtube",
+            "formats": [
+                {"format_id": "18", "url": "https://example.invalid/18", "ext": "mp4"}
+            ],
+        }
+
+        with YoutubeDL(options) as ydl:
+            result = ydl.process_ie_result(video, download=False)
+
+        assert result["format_id"] == "18"
+
+    def test_refuses_a_post_with_several_videos_or_photos(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        post = {"_type": "playlist", "id": "Chunk8-jurw", "entries": []}
+        monkeypatch.setattr(YoutubeDL, "extract_info", lambda *_, **__: post)
+
+        with pytest.raises(DownloadFailed) as raised:
+            YtDlpDownloader(tmp_path).download(
+                url="https://www.instagram.com/p/Chunk8-jurw", video_id=uuid7()
+            )
+
+        assert str(raised.value) == (
+            "Posts with several videos or photos are not supported yet"
+        )
+
+    def test_downloads_only_the_video_of_a_link_opened_from_a_playlist(
+        self,
+    ) -> None:
+        options = YtDlpDownloader(Path("/downloads"))._options(uuid7())
+
+        assert options["noplaylist"] is True
+
     def test_a_failed_download_gives_the_message_without_error_prefix(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
