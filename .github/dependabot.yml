@@ -1,5 +1,7 @@
-# Sites change often and yt-dlp follows them, so a pull request comes as soon
-# as a new yt-dlp is out. Merging it ships nothing; a release does.
+# Sites change often and yt-dlp follows them, so a pull request comes for each
+# new yt-dlp. Not on its release day: Dependabot waits 3 days by default (its
+# cooldown), so a broken or hijacked release can be pulled first. Merging the
+# pull request ships nothing; a release does.
 version: 2
 updates:
   - package-ecosystem: "uv"
