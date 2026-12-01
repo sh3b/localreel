@@ -11,6 +11,7 @@ from localreel.containers import Container
 from localreel.domain.commands import (
     MarkFailed,
     MarkReady,
+    PurgeVideo,
     RemoveVideo,
     ResetDownload,
     RetryVideo,
@@ -75,8 +76,12 @@ class TestCommandLocking:
                 VideoStatus.FAILED,
                 lambda video_id: RetryVideo(video_id=video_id),
             ),
+            (
+                VideoStatus.REMOVED,
+                lambda video_id: PurgeVideo(video_id=video_id),
+            ),
         ],
-        ids=["MarkReady", "MarkFailed", "ResetDownload", "RetryVideo"],
+        ids=["MarkReady", "MarkFailed", "ResetDownload", "RetryVideo", "PurgeVideo"],
     )
     def test_reads_the_status_a_concurrent_change_left_and_refuses(
         self,
@@ -85,7 +90,7 @@ class TestCommandLocking:
         engine: Engine,
         status: VideoStatus,
         make_command: Callable[
-            [UUID], MarkReady | MarkFailed | ResetDownload | RetryVideo
+            [UUID], MarkReady | MarkFailed | ResetDownload | RetryVideo | PurgeVideo
         ],
     ) -> None:
         container = committing_container
