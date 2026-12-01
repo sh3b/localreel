@@ -49,6 +49,11 @@ class YtDlpDownloader(AbstractDownloader):
                     if cause.cause:
                         reason = f"{reason} (caused by {cause.cause!r})"
                 raise DownloadFailed(reason) from exc
+        # The post's items were all skipped (_skip_post_items).
+        if info.get("_type") == "playlist":
+            raise DownloadFailed(
+                "Posts with several videos or photos are not supported yet"
+            )
         return self._result(info)
 
     def discard(self, *, video_id: UUID) -> None:
@@ -66,12 +71,23 @@ class YtDlpDownloader(AbstractDownloader):
                 "facebook.*",
                 "instagram",
             ],
+            # A YouTube link opened from a playlist (&list=) gets its video only.
+            "noplaylist": True,
+            "match_filter": self._skip_post_items,
             # The yt-dlp command's defaults; as a library it retries nothing.
             "retries": 10,
             "fragment_retries": 10,
             "quiet": True,
             "noprogress": True,
         }
+
+    @staticmethod
+    def _skip_post_items(info: dict[str, Any], *, incomplete: bool) -> str | None:
+        # yt-dlp gives a post with several videos or photos as a playlist and
+        # asks this before fetching each item; a reason skips the item.
+        if info.get("playlist_index") is not None:
+            return "an item of a post with several videos or photos"
+        return None
 
     def _result(self, info: dict[str, Any]) -> DownloadResult:
         thumbnails = [
