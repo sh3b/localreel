@@ -47,7 +47,7 @@ ENV PYTHONPATH=/app/src \
     HOME=/tmp \
     XDG_CACHE_HOME=/tmp/cache
 
-# alembic reads its settings from pyproject.toml.
+# alembic reads its settings from pyproject.toml, and the API its version.
 COPY pyproject.toml ./
 COPY src ./src
 COPY docker/start.sh ./

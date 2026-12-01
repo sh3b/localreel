@@ -1,6 +1,17 @@
 import os
 import subprocess
 import sys
+import tomllib
+from pathlib import Path
+
+from localreel.entrypoints.api.main import create_app
+
+
+def test_the_api_shows_the_project_version() -> None:
+    with (Path(__file__).parents[4] / "pyproject.toml").open("rb") as file:
+        version = tomllib.load(file)["project"]["version"]
+
+    assert create_app().version == version
 
 
 def test_the_api_does_not_load_yt_dlp() -> None:
