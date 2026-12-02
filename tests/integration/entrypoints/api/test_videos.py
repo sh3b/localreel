@@ -62,24 +62,36 @@ class TestSubmitURL:
 
 
 class TestSubmitURLs:
-    def test_saves_new_links_and_reports_them_queued(
+    def test_saves_new_links_and_reports_them_added(
         self, client: TestClient, session: Session
     ) -> None:
-        urls = [
-            "https://youtu.be/jNQXAC9IVRw",
-            "https://youtube.com/watch?v=jNQXAC9IVRw",
-            "https://youtu.be/dQw4w9WgXcQ",
-        ]
+        urls = ["https://youtu.be/jNQXAC9IVRw", "https://youtu.be/dQw4w9WgXcQ"]
 
         response = client.post("/api/videos/batch", json={"urls": urls})
 
         assert response.status_code == 200
         results = response.json()
         assert [r["url"] for r in results] == urls
-        assert [r["result"] for r in results] == ["queued"] * 3
-        assert results[0]["video_id"] == results[1]["video_id"]
+        assert [r["result"] for r in results] == ["added", "added"]
         rows = session.scalars(select(VideoORM)).all()
         assert {str(row.id) for row in rows} == {r["video_id"] for r in results}
+
+    @pytest.mark.parametrize(
+        "second_url",
+        ["https://youtu.be/jNQXAC9IVRw", "https://youtube.com/watch?v=jNQXAC9IVRw"],
+        ids=["same-link", "other-link"],
+    )
+    def test_reports_a_second_link_to_a_video_in_the_same_batch_queued(
+        self, client: TestClient, session: Session, second_url: str
+    ) -> None:
+        urls = ["https://youtu.be/jNQXAC9IVRw", second_url]
+
+        first, second = client.post("/api/videos/batch", json={"urls": urls}).json()
+
+        assert first["result"] == "added"
+        assert second["result"] == "queued"
+        assert first["video_id"] == second["video_id"]
+        assert len(session.scalars(select(VideoORM)).all()) == 1
 
     def test_saves_a_link_again_after_its_video_was_removed(
         self, client: TestClient, session: Session
@@ -94,7 +106,7 @@ class TestSubmitURLs:
         )
 
         [result] = response.json()
-        assert result["result"] == "queued"
+        assert result["result"] == "added"
         assert result["video_id"] != str(removed.id)
 
     @pytest.mark.parametrize(
@@ -149,7 +161,7 @@ class TestSubmitURLs:
             "video_id": None,
             "reason": "Unsupported video source: https://vimeo.com/12345",
         }
-        assert saved["result"] == "queued"
+        assert saved["result"] == "added"
         row = session.scalars(select(VideoORM)).one()
         assert row.source_key == "youtube:jNQXAC9IVRw"
 
@@ -172,7 +184,7 @@ class TestSubmitURLs:
         lost, saved = response.json()
         assert lost["result"] == "queued"
         assert lost["video_id"] == str(video.id)
-        assert saved["result"] == "queued"
+        assert saved["result"] == "added"
         assert len(session.scalars(select(VideoORM)).all()) == 2
 
     @pytest.mark.parametrize(

@@ -11,6 +11,7 @@ from localreel.domain.commands import (
     StartDownload,
     SubmitURL,
 )
+from localreel.domain.exceptions import DuplicateVideo
 from localreel.domain.models.video import Video
 from localreel.domain.unit_of_work import AbstractUnitOfWork
 
@@ -23,7 +24,7 @@ class SubmitURLHandler:
 
     def __call__(self, cmd: SubmitURL) -> None:
         if self._uow.videos.exists(source_key=cmd.source_url.key):
-            return
+            raise DuplicateVideo(f"A video with source key {cmd.source_url.key} exists")
         video = Video.create(id=uuid7(), source_url=cmd.source_url)
         self._uow.videos.add(video)
 

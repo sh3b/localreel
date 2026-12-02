@@ -66,10 +66,14 @@ def submit_urls(
             unsupported[url] = str(exc)
 
     # 2. Save: one transaction per link, so one bad link never undoes the others.
+    # A link saved already (before, earlier in this request, or by a request
+    # racing this one) raises DuplicateVideo; the read reports it.
+    added: set[str] = set()
     for source_url in sources.values():
-        # A lost race means another request saved the link; the read reports it.
-        with suppress(DuplicateVideo), uow:
-            bus.handle(SubmitURL(source_url=source_url))
+        with suppress(DuplicateVideo):
+            with uow:
+                bus.handle(SubmitURL(source_url=source_url))
+            added.add(source_url.key)
 
     # 3. Read what each saved link is now.
     saved: dict[str, SavedLink] = view.saved_links(
@@ -84,11 +88,20 @@ def submit_urls(
                 SubmitResult(url=url, result="unsupported", reason=unsupported[url])
             )
             continue
-        link = saved[sources[url].key]
+        key = sources[url].key
+        link = saved[key]
+        # Only the first link to a video this request saved is "added". A
+        # repeat of it in the same request reports the video's status, like
+        # any link saved before.
+        if key in added:
+            added.remove(key)
+            result: SubmitOutcome = "added"
+        else:
+            result = OUTCOME_BY_STATUS[link.status]
         results.append(
             SubmitResult(
                 url=url,
-                result=OUTCOME_BY_STATUS[link.status],
+                result=result,
                 video_id=link.id,
                 reason=link.error,
             )

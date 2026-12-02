@@ -37,15 +37,19 @@ class TestSubmitURL:
         assert row.source_url == "https://youtu.be/jNQXAC9IVRw"
         assert row.status is VideoStatus.PENDING
 
-    def test_resubmitting_the_same_video_keeps_one_row(
+    def test_resubmitting_the_same_video_raises_and_keeps_one_row(
         self, container: Container, session: Session
     ) -> None:
+        with container.uow():
+            container.message_bus().handle(
+                SubmitURL(source_url=SourceURL.parse("https://youtu.be/jNQXAC9IVRw"))
+            )
+
         for url in (
-            "https://youtu.be/jNQXAC9IVRw",
             "https://youtu.be/jNQXAC9IVRw",
             "https://www.youtube.com/watch?v=jNQXAC9IVRw",
         ):
-            with container.uow():
+            with pytest.raises(DuplicateVideo), container.uow():
                 container.message_bus().handle(
                     SubmitURL(source_url=SourceURL.parse(url))
                 )

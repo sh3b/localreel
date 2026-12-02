@@ -162,7 +162,7 @@ export interface components {
 			 * Result
 			 * @enum {string}
 			 */
-			result: 'ready' | 'queued' | 'failed' | 'unsupported';
+			result: 'added' | 'ready' | 'queued' | 'failed' | 'unsupported';
 			/** Video Id */
 			video_id?: string | null;
 			/** Reason */
