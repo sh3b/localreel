@@ -9,9 +9,10 @@ Link = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 # Enough for a long paste, small enough that one request cannot flood the queue.
 MAX_LINKS_PER_BATCH = 100
 
-# What a link is now: ready in the library, queued on its way, failed on an
-# earlier try (reason has the error), or unsupported and not saved.
-SubmitOutcome = Literal["ready", "queued", "failed", "unsupported"]
+# What a link is now: added by this request (queued), or saved before and
+# ready in the library, queued on its way, or failed on an earlier try (reason
+# has the error); or unsupported and not saved.
+SubmitOutcome = Literal["added", "ready", "queued", "failed", "unsupported"]
 
 
 class SubmitURLRequest(BaseModel):

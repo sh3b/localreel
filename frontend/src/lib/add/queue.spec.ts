@@ -267,7 +267,7 @@ describe('AddQueue', () => {
 	it('returns the result for each link and refreshes the queue', async () => {
 		const result: SubmitResult = {
 			url: 'https://youtu.be/a',
-			result: 'queued',
+			result: 'added',
 			video_id: 'a',
 			reason: null
 		};
