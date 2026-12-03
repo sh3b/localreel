@@ -42,3 +42,7 @@ export function webPageUrl(url: string | null): string | null {
 export function titleOf(title: string | null): string {
 	return title ?? 'Untitled video';
 }
+
+export function uploaderOf(uploader: string | null): string {
+	return uploader ?? 'this uploader';
+}

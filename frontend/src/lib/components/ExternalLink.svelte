@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import type { ClassValue } from 'svelte/elements';
+	import { linkLook } from '#lib/components/links.ts';
 	import { webPageUrl } from '#lib/videos/format.ts';
 
 	// A link out of localreel: a new tab, no referrer, and only to a web page
@@ -15,22 +16,14 @@
 
 	let { href, on = 'page', class: extra, children }: Props = $props();
 
-	const UNDERLINE = {
-		page: 'decoration-line-strong hover:decoration-accent',
-		media: 'decoration-on-media-muted hover:decoration-media-accent'
-	} as const;
-
 	const link = $derived(webPageUrl(href));
 </script>
 
 {#if link}
 	<!-- An external page, so SvelteKit's resolve() does not apply. -->
 	<!-- eslint-disable svelte/no-navigation-without-resolve -->
-	<a
-		href={link}
-		target="_blank"
-		rel="noreferrer"
-		class={['underline underline-offset-4', UNDERLINE[on], extra]}>{@render children()}</a
+	<a href={link} target="_blank" rel="noreferrer" class={[linkLook[on], extra]}
+		>{@render children()}</a
 	>
 	<!-- eslint-enable svelte/no-navigation-without-resolve -->
 {:else}

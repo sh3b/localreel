@@ -4,15 +4,18 @@
 	import { controlButton, primaryButton } from '#lib/components/buttons.ts';
 	import SortSwitch from '#lib/components/library/SortSwitch.svelte';
 	import TileContent from '#lib/components/library/TileContent.svelte';
+	import NoVideosByUploader from '#lib/components/NoVideosByUploader.svelte';
 	import RemoveVideoDialog from '#lib/components/RemoveVideoDialog.svelte';
 	import StatePanel from '#lib/components/StatePanel.svelte';
 	import { isTyping } from '#lib/shell/keyboard.ts';
 	import { shell } from '#lib/shell/shell.svelte.ts';
-	import { titleOf } from '#lib/videos/format.ts';
+	import { listFrom, listParams } from '#lib/videos/address.ts';
+	import { titleOf, uploaderOf } from '#lib/videos/format.ts';
 	import { gridMove } from '#lib/videos/grid.ts';
 	import { stream } from '#lib/videos/stream.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { navigating } from '$app/state';
 
 	let focused = $state(0);
 	let grid = $state<HTMLElement>();
@@ -23,13 +26,7 @@
 	let confirming = $state<VideoCard | null>(null);
 
 	onMount(() => {
-		shell.hints = [
-			{ keys: 'arrows', action: 'move' },
-			{ keys: 'enter', action: 'open in feed' },
-			{ keys: 's', action: 'change order' },
-			{ keys: 'x', action: 'remove' }
-		];
-		void stream.refresh().then(async () => {
+		void openList().then(async () => {
 			// Read after loading: a reload resets the position, and a stale one
 			// would leave no tile reachable by keyboard.
 			focused = stream.position;
@@ -41,6 +38,36 @@
 			shell.hints = [];
 			shell.status = '';
 		};
+	});
+
+	// A bare `/library`, as from the nav, keeps the list shown last.
+	// `location`, not `page.url`, which keeps the address the page opened with.
+	function openList(): Promise<void> {
+		if (!location.search) return stream.refresh();
+		const { sort, uploader } = listFrom(new URL(location.href).searchParams);
+		return stream.open(sort, uploader);
+	}
+
+	// So a reload or a bookmark opens this list again. Replaced, not pushed, so
+	// Back still leaves the Library. Left alone during a navigation, which a
+	// write would cancel; a write is one itself, hence only when it differs.
+	// Keep this below `onMount`, which reads the address first.
+	$effect(() => {
+		if (navigating.to) return;
+		const list = listParams(stream.sort, stream.uploader).toString();
+		const address = list ? resolve(`/library?${list}`) : resolve('/library');
+		if (location.pathname + location.search === address) return;
+		void goto(address, { shallow: true, replace: true });
+	});
+
+	$effect(() => {
+		shell.hints = [
+			{ keys: 'arrows', action: 'move' },
+			{ keys: 'enter', action: 'open in feed' },
+			{ keys: 's', action: 'change order' },
+			...(stream.uploader ? [{ keys: 'u', action: 'every uploader' }] : []),
+			{ keys: 'x', action: 'remove' }
+		];
 	});
 
 	$effect(() => {
@@ -73,7 +100,12 @@
 
 	function changeOrder(sort: VideoSort) {
 		focused = 0;
-		void stream.restart(sort);
+		void stream.restart(sort, stream.uploader);
+	}
+
+	function showEveryone() {
+		focused = 0;
+		void stream.restart(stream.sort, null);
 	}
 
 	async function removeConfirmed(id: string) {
@@ -97,6 +129,11 @@
 		if (event.key === 's') {
 			event.preventDefault();
 			changeOrder(stream.sort === 'newest' ? 'oldest' : 'newest');
+			return;
+		}
+		if (event.key === 'u' && stream.uploader) {
+			event.preventDefault();
+			showEveryone();
 			return;
 		}
 		if (!grid?.contains(document.activeElement)) {
@@ -128,6 +165,21 @@
 <div class="flex h-full flex-col">
 	<div class="flex h-bar shrink-0 items-center gap-3 border-b border-line px-4">
 		<span class="text-accent" aria-hidden="true">&gt;</span>
+		{#if stream.uploader}
+			<span class="text-faint">by:</span>
+			<span class="flex min-w-0 items-center gap-1">
+				<span class="truncate text-accent">{uploaderOf(stream.uploaderName)}</span>
+				<button
+					type="button"
+					onclick={showEveryone}
+					aria-label="Show every uploader's videos"
+					title="Show every uploader's videos"
+					class="px-2 py-1 text-faint hover:text-fg"
+				>
+					×
+				</button>
+			</span>
+		{/if}
 		<span class="text-faint">sort:</span>
 		<SortSwitch value={stream.sort} onchange={changeOrder} />
 		{#if stream.removeFailed}
@@ -141,11 +193,17 @@
 				<StatePanel title="The library could not be loaded.">
 					The server did not answer. Check that it is running.
 					{#snippet actions()}
-						<button type="button" class={primaryButton} onclick={() => stream.restart(stream.sort)}>
+						<button
+							type="button"
+							class={primaryButton}
+							onclick={() => stream.restart(stream.sort, stream.uploader)}
+						>
 							try again
 						</button>
 					{/snippet}
 				</StatePanel>
+			{:else if stream.complete && stream.uploader}
+				<NoVideosByUploader onshowall={showEveryone} />
 			{:else if stream.complete}
 				<StatePanel title="Your library is empty.">
 					Videos you add show up here once they are ready to play.

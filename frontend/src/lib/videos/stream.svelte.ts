@@ -1,9 +1,19 @@
-import { api, type VideoCard, type VideoPage, type VideoSort } from '#lib/api/client.ts';
+import {
+	api,
+	type VideoCard,
+	type VideoPage,
+	type VideoSort,
+	type VideoSource
+} from '#lib/api/client.ts';
 import { withTimeout } from '#lib/api/timeout.ts';
+
+// The same id on another site is someone else. `name` is null from an address.
+export type Uploader = { source: VideoSource; uploader_id: string; name: string | null };
 
 // `after` pages forward and `before` back; at most one of them is set.
 export type PageRequest = {
 	sort: VideoSort;
+	uploader: Uploader | null;
 	after: string | null;
 	before: string | null;
 	limit: number;
@@ -27,9 +37,17 @@ const VIDEO_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
 const NEAR = 3;
 
 const fromApi: StreamServer = {
-	async page({ sort, after, before, limit }, signal) {
+	async page({ sort, uploader, after, before, limit }, signal) {
+		const query = {
+			sort,
+			after,
+			before,
+			limit,
+			source: uploader?.source ?? null,
+			uploader_id: uploader?.uploader_id ?? null
+		};
 		const { data, error } = await api.GET('/api/videos', {
-			params: { query: { sort, after, before, limit } },
+			params: { query },
 			signal
 		});
 		if (error || !data) throw new Error('The server did not answer.');
@@ -54,12 +72,13 @@ const fromApi: StreamServer = {
 	}
 };
 
-// The ready videos in the chosen order, and where the Feed is in them. One
-// shared instance, `stream`, so the Feed keeps its place when it is left and
-// opened again.
+// The ready videos, all or one uploader's, in the chosen order, and the Feed's
+// place in them. One shared instance, `stream`, so the Feed keeps its place
+// when it is left and opened again.
 export class VideoStream {
 	items = $state<VideoCard[]>([]);
 	sort = $state<VideoSort>('newest');
+	uploader = $state<Uploader | null>(null);
 	position = $state(0);
 	complete = $state(false);
 	// The list runs from the first video, so nothing comes before it. False
@@ -111,24 +130,37 @@ export class VideoStream {
 		return this.complete && this.position >= this.items.length - 1;
 	}
 
-	async ensureLoaded(): Promise<void> {
-		if (!this.#started) await this.restart(this.sort);
+	// The name tapped, else (from an address) the first video's.
+	get uploaderName(): string | null {
+		if (!this.uploader) return null;
+		return this.uploader.name ?? this.items[0]?.uploader ?? null;
 	}
 
-	async restart(sort: VideoSort): Promise<void> {
-		this.#reset(sort);
+	async ensureLoaded(): Promise<void> {
+		if (!this.#started) await this.restart(this.sort, this.uploader);
+	}
+
+	async restart(sort: VideoSort, uploader: Uploader | null): Promise<void> {
+		this.#reset(sort, uploader);
 		await this.loadMore();
 	}
 
-	// Shows the video with this id, in this order, with the videos around it.
-	// When it is gone, the list starts at the top.
-	async openAt(id: string, sort: VideoSort): Promise<Opened> {
+	// If this is the list shown, only its first page reloads, to show new
+	// videos; otherwise the list starts over.
+	open(sort: VideoSort, uploader: Uploader | null): Promise<void> {
+		if (this.#isShowing(sort, uploader)) return this.refresh();
+		return this.restart(sort, uploader);
+	}
+
+	// Shows the video with this id, with the videos around it, in this list
+	// and order. When it is gone, the list starts at the top.
+	async openAt(id: string, sort: VideoSort, uploader: Uploader | null): Promise<Opened> {
 		const index = this.items.findIndex((video) => video.id === id);
-		if (this.#started && this.sort === sort && index !== -1) {
+		if (index !== -1 && this.#isShowing(sort, uploader)) {
 			await this.go(index);
 			return 'shown';
 		}
-		this.#reset(sort);
+		this.#reset(sort, uploader);
 		const generation = this.#generation;
 		this.loading = true;
 		let video: VideoCard | null;
@@ -156,10 +188,20 @@ export class VideoStream {
 		return 'shown';
 	}
 
-	#reset(sort: VideoSort): void {
+	#isShowing(sort: VideoSort, uploader: Uploader | null): boolean {
+		return (
+			this.#started &&
+			this.sort === sort &&
+			this.uploader?.source === uploader?.source &&
+			this.uploader?.uploader_id === uploader?.uploader_id
+		);
+	}
+
+	#reset(sort: VideoSort, uploader: Uploader | null): void {
 		this.#started = true;
 		this.#generation += 1;
 		this.sort = sort;
+		this.uploader = uploader;
 		this.items = [];
 		this.position = 0;
 		this.complete = false;
@@ -176,7 +218,7 @@ export class VideoStream {
 	// list stays on screen until the new page is in, and the Feed stays on its
 	// video if that one is in the new page; otherwise it starts at the top.
 	refresh(): Promise<void> {
-		if (!this.#started) return this.restart(this.sort);
+		if (!this.#started) return this.restart(this.sort, this.uploader);
 		this.#generation += 1;
 		// A page before the list still loading belongs to the old list.
 		this.#loadingEarlier = false;
@@ -193,7 +235,13 @@ export class VideoStream {
 	async #load(fromTop: boolean): Promise<void> {
 		const generation = this.#generation;
 		const after = fromTop ? null : this.#cursor;
-		const request = { sort: this.sort, after, before: null, limit: PAGE_SIZE };
+		const request = {
+			sort: this.sort,
+			uploader: this.uploader,
+			after,
+			before: null,
+			limit: PAGE_SIZE
+		};
 		this.loading = true;
 		this.loadFailed = false;
 		try {
@@ -233,7 +281,13 @@ export class VideoStream {
 
 	async #loadEarlier(): Promise<void> {
 		const generation = this.#generation;
-		const request = { sort: this.sort, after: null, before: this.#earlierCursor, limit: PAGE_SIZE };
+		const request = {
+			sort: this.sort,
+			uploader: this.uploader,
+			after: null,
+			before: this.#earlierCursor,
+			limit: PAGE_SIZE
+		};
 		this.#loadingEarlier = true;
 		this.earlierFailed = false;
 		try {

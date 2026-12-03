@@ -11,3 +11,4 @@ export type SubmitResult = components['schemas']['SubmitResult'];
 export type VideoCard = components['schemas']['VideoCard'];
 export type VideoPage = components['schemas']['VideoPage'];
 export type VideoSort = components['schemas']['VideoSort'];
+export type VideoSource = components['schemas']['VideoSource'];
