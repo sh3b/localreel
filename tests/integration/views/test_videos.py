@@ -23,6 +23,7 @@ class TestListVideos:
         assert card.title == "Me at the zoo"
         assert card.uploader == "jawed"
         assert card.uploader_url == "https://www.youtube.com/@jawed"
+        assert card.uploader_id == "UC4QobU6STFB0P71PMvOGN5A"
         assert card.duration_sec == 19
         assert (card.width, card.height) == (320, 240)
         assert card.source is VideoSource.YOUTUBE
@@ -72,7 +73,12 @@ class TestListVideos:
         newest = self._ready(session, "https://youtu.be/9bZkp7q19f0")
 
         page = video_view.list_videos(
-            sort=VideoSort.NEWEST, after=None, before=None, limit=2
+            sort=VideoSort.NEWEST,
+            after=None,
+            before=None,
+            limit=2,
+            source=None,
+            uploader_id=None,
         )
 
         assert [card.id for card in page.items] == [newest.id, middle.id]
@@ -85,7 +91,12 @@ class TestListVideos:
         self._ready(session, "https://youtu.be/dQw4w9WgXcQ")
 
         page = video_view.list_videos(
-            sort=VideoSort.NEWEST, after=None, before=None, limit=2
+            sort=VideoSort.NEWEST,
+            after=None,
+            before=None,
+            limit=2,
+            source=None,
+            uploader_id=None,
         )
 
         assert len(page.items) == 2
@@ -144,7 +155,12 @@ class TestListVideos:
         self._ready(session, "https://youtu.be/9bZkp7q19f0")
 
         page = video_view.list_videos(
-            sort=VideoSort.NEWEST, after=None, before=middle.id, limit=1
+            sort=VideoSort.NEWEST,
+            after=None,
+            before=middle.id,
+            limit=1,
+            source=None,
+            uploader_id=None,
         )
 
         assert [card.id for card in page.items] == [newer.id]
@@ -157,11 +173,83 @@ class TestListVideos:
         newest = self._ready(session, "https://youtu.be/dQw4w9WgXcQ")
 
         page = video_view.list_videos(
-            sort=VideoSort.NEWEST, after=None, before=newest.id, limit=24
+            sort=VideoSort.NEWEST,
+            after=None,
+            before=newest.id,
+            limit=24,
+            source=None,
+            uploader_id=None,
         )
 
         assert page.items == []
         assert page.next_cursor is None
+
+    def test_lists_only_the_videos_of_one_uploader(
+        self, session: Session, video_view: VideoView
+    ) -> None:
+        jawed = self._ready(session, "https://youtu.be/jNQXAC9IVRw")
+        self._ready(
+            session,
+            "https://youtu.be/dQw4w9WgXcQ",
+            metadata=SourceMetadataFactory.build(
+                uploader_id="UCuAXFkgsw1L7xaCfnd5JJOw"
+            ),
+        )
+        # The same id on another site is someone else.
+        self._ready(session, "https://www.instagram.com/reel/Chunk8-jurw/")
+
+        cards = self._cards(
+            video_view,
+            source=VideoSource.YOUTUBE,
+            uploader_id="UC4QobU6STFB0P71PMvOGN5A",
+        )
+
+        assert [card.id for card in cards] == [jawed.id]
+
+    def test_continues_after_the_cursor_with_one_uploader(
+        self, session: Session, video_view: VideoView
+    ) -> None:
+        oldest = self._ready(session, "https://youtu.be/jNQXAC9IVRw")
+        self._ready(
+            session,
+            "https://youtu.be/dQw4w9WgXcQ",
+            metadata=SourceMetadataFactory.build(
+                uploader_id="UCuAXFkgsw1L7xaCfnd5JJOw"
+            ),
+        )
+        newest = self._ready(session, "https://youtu.be/9bZkp7q19f0")
+
+        cards = self._cards(
+            video_view,
+            after=newest.id,
+            source=VideoSource.YOUTUBE,
+            uploader_id="UC4QobU6STFB0P71PMvOGN5A",
+        )
+
+        assert [card.id for card in cards] == [oldest.id]
+
+    def test_goes_back_from_the_cursor_with_one_uploader(
+        self, session: Session, video_view: VideoView
+    ) -> None:
+        oldest = self._ready(session, "https://youtu.be/jNQXAC9IVRw")
+        self._ready(
+            session,
+            "https://youtu.be/dQw4w9WgXcQ",
+            metadata=SourceMetadataFactory.build(
+                uploader_id="UCuAXFkgsw1L7xaCfnd5JJOw"
+            ),
+        )
+        newest = self._ready(session, "https://youtu.be/9bZkp7q19f0")
+
+        cards = self._cards(
+            video_view,
+            sort=VideoSort.OLDEST,
+            before=newest.id,
+            source=VideoSource.YOUTUBE,
+            uploader_id="UC4QobU6STFB0P71PMvOGN5A",
+        )
+
+        assert [card.id for card in cards] == [oldest.id]
 
     def test_facebook_titles_come_from_the_description(
         self, session: Session, video_view: VideoView
@@ -221,8 +309,17 @@ class TestListVideos:
         sort: VideoSort = VideoSort.NEWEST,
         after: UUID | None = None,
         before: UUID | None = None,
+        source: VideoSource | None = None,
+        uploader_id: str | None = None,
     ) -> list[VideoCard]:
-        page = video_view.list_videos(sort=sort, after=after, before=before, limit=24)
+        page = video_view.list_videos(
+            sort=sort,
+            after=after,
+            before=before,
+            limit=24,
+            source=source,
+            uploader_id=uploader_id,
+        )
         return page.items
 
     @staticmethod

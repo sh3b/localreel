@@ -51,6 +51,7 @@ class VideoView:
             self._TITLE.label("title"),
             VideoORM.source_uploader,
             VideoORM.source_uploader_url,
+            VideoORM.source_uploader_id,
             VideoORM.source_duration_sec,
             VideoORM.source_width,
             VideoORM.source_height,
@@ -70,6 +71,7 @@ class VideoView:
             title=row.title,
             uploader=row.source_uploader,
             uploader_url=row.source_uploader_url,
+            uploader_id=row.source_uploader_id,
             duration_sec=row.source_duration_sec,
             width=row.source_width,
             height=row.source_height,
@@ -95,16 +97,32 @@ class VideoView:
         after: UUID | None,
         before: UUID | None,
         limit: int,
+        source: VideoSource | None,
+        uploader_id: str | None,
     ) -> VideoPage:
+        query = self._card_query()
+        if source is not None:
+            query = query.where(VideoORM.source == source)
+        if uploader_id is not None:
+            query = query.where(VideoORM.source_uploader_id == uploader_id)
         if before is None:
-            return self._page(sort=sort, after=after, limit=limit)
+            return self._page(query, sort=sort, after=after, limit=limit)
         # The page before a video is the page after it in the other order,
         # flipped. Its cursor goes on backwards.
-        page = self._page(sort=self._OTHER_ORDER[sort], after=before, limit=limit)
+        page = self._page(
+            query, sort=self._OTHER_ORDER[sort], after=before, limit=limit
+        )
         return VideoPage(items=page.items[::-1], next_cursor=page.next_cursor)
 
-    def _page(self, *, sort: VideoSort, after: UUID | None, limit: int) -> VideoPage:
-        query = self._card_query().limit(limit + 1)
+    def _page(
+        self,
+        query: Select[tuple[Any, ...]],
+        *,
+        sort: VideoSort,
+        after: UUID | None,
+        limit: int,
+    ) -> VideoPage:
+        query = query.limit(limit + 1)
         if sort is VideoSort.NEWEST:
             query = query.order_by(VideoORM.id.desc())
             if after is not None:

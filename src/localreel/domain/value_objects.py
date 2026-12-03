@@ -127,6 +127,7 @@ class SourceMetadata:
     description: str | None
     uploader: str | None
     uploader_url: str | None
+    uploader_id: str | None
     view_count: int | None
     duration_sec: int | None
     width: int | None

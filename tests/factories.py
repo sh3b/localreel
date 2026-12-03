@@ -34,6 +34,7 @@ class SourceMetadataFactory(factory.Factory[SourceMetadata]):
     description = "The first video on YouTube."
     uploader = "jawed"
     uploader_url = "https://www.youtube.com/@jawed"
+    uploader_id = "UC4QobU6STFB0P71PMvOGN5A"
     view_count = 448473011
     duration_sec = 19
     width = 320

@@ -15,7 +15,7 @@ from localreel.domain.exceptions import (
     VideoNotFound,
 )
 from localreel.domain.unit_of_work import AbstractUnitOfWork
-from localreel.domain.value_objects import SourceURL, VideoStatus
+from localreel.domain.value_objects import SourceURL, VideoSource, VideoStatus
 from localreel.entrypoints.api.schemas.videos import (
     SubmitOutcome,
     SubmitResult,
@@ -153,6 +153,9 @@ def list_videos(
     after: UUID | None = None,
     before: UUID | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 24,
+    # Together, one uploader's videos only.
+    source: VideoSource | None = None,
+    uploader_id: Annotated[str | None, Query(min_length=1)] = None,
 ) -> VideoPage:
     if after is not None and before is not None:
         # The shape of FastAPI's own 422, which the schema declares.
@@ -166,7 +169,25 @@ def list_videos(
                 }
             ]
         )
-    return view.list_videos(sort=sort, after=after, before=before, limit=limit)
+    if (source is None) != (uploader_id is None):
+        raise RequestValidationError(
+            [
+                {
+                    "type": "value_error",
+                    "loc": ("query", "source" if source is None else "uploader_id"),
+                    "msg": "Give source and uploader_id together",
+                    "input": None,
+                }
+            ]
+        )
+    return view.list_videos(
+        sort=sort,
+        after=after,
+        before=before,
+        limit=limit,
+        source=source,
+        uploader_id=uploader_id,
+    )
 
 
 @router.get("/videos/queue")

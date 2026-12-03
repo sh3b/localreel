@@ -13,6 +13,7 @@ function card(n: number): VideoCard {
 		title: `Video ${n}`,
 		uploader: null,
 		uploader_url: null,
+		uploader_id: null,
 		duration_sec: 10,
 		width: 1080,
 		height: 1920,
