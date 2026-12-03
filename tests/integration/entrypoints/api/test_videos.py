@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from localreel.adapters.orm import VideoORM
 from localreel.adapters.repository import PostgresVideoRepository
 from localreel.domain.models.video import Video
-from localreel.domain.value_objects import VideoStatus
+from localreel.domain.value_objects import SourceMetadata, VideoStatus
 from tests.factories import SourceMetadataFactory, VideoFactory
 
 
@@ -465,8 +465,57 @@ class TestListVideos:
         assert error["loc"] == ["query", "before"]
         assert error["msg"] == "Give after or before, not both"
 
+    def test_lists_one_uploaders_videos(
+        self, client: TestClient, session: Session
+    ) -> None:
+        jawed = self._ready(session, "https://youtu.be/jNQXAC9IVRw")
+        self._ready(
+            session,
+            "https://youtu.be/dQw4w9WgXcQ",
+            metadata=SourceMetadataFactory.build(
+                uploader_id="UCuAXFkgsw1L7xaCfnd5JJOw"
+            ),
+        )
+
+        page = client.get(
+            "/api/videos",
+            params={"source": "YOUTUBE", "uploader_id": "UC4QobU6STFB0P71PMvOGN5A"},
+        ).json()
+
+        assert [card["id"] for card in page["items"]] == [str(jawed.id)]
+        assert page["items"][0]["uploader_id"] == "UC4QobU6STFB0P71PMvOGN5A"
+
+    @pytest.mark.parametrize(
+        ("params", "missing"),
+        [
+            ({"source": "YOUTUBE"}, "uploader_id"),
+            ({"uploader_id": "UC4QobU6STFB0P71PMvOGN5A"}, "source"),
+        ],
+    )
+    def test_rejects_an_uploader_half_given(
+        self, client: TestClient, params: dict[str, str], missing: str
+    ) -> None:
+        response = client.get("/api/videos", params=params)
+
+        assert response.status_code == 422
+        [error] = response.json()["detail"]
+        assert error["loc"] == ["query", missing]
+        assert error["msg"] == "Give source and uploader_id together"
+
+    def test_rejects_an_empty_uploader_id(self, client: TestClient) -> None:
+        response = client.get(
+            "/api/videos", params={"source": "YOUTUBE", "uploader_id": ""}
+        )
+
+        assert response.status_code == 422
+        [error] = response.json()["detail"]
+        assert error["loc"] == ["query", "uploader_id"]
+        assert error["type"] == "string_too_short"
+
     @staticmethod
-    def _ready(session: Session, source_url: str) -> Video:
+    def _ready(
+        session: Session, source_url: str, metadata: SourceMetadata | None = None
+    ) -> Video:
         repository = PostgresVideoRepository(session)
         video = VideoFactory.build(source_url=source_url)
         repository.add(video)
@@ -474,7 +523,7 @@ class TestListVideos:
         video.mark_ready(
             file_path=f"{video.id}.webm",
             thumbnail_path=f"{video.id}.webp",
-            metadata=SourceMetadataFactory.build(),
+            metadata=metadata or SourceMetadataFactory.build(),
         )
         repository.save(video)
         session.commit()

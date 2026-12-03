@@ -307,6 +307,23 @@ class TestDownloadResult:
 
         assert result.metadata.uploader_url is None
 
+    def test_uploader_id_is_the_channel_id_not_the_handle(self) -> None:
+        result = self._result(
+            uploader_id="@jawed", channel_id="UC4QobU6STFB0P71PMvOGN5A"
+        )
+
+        assert result.metadata.uploader_id == "UC4QobU6STFB0P71PMvOGN5A"
+
+    def test_uploader_id_without_a_channel_is_yt_dlp_uploader_id(self) -> None:
+        result = self._result(extractor_key="Instagram", uploader_id="25025320")
+
+        assert result.metadata.uploader_id == "25025320"
+
+    def test_an_empty_uploader_id_from_yt_dlp_is_none(self) -> None:
+        result = self._result(channel_id="", uploader_id="")
+
+        assert result.metadata.uploader_id is None
+
     def test_empty_text_from_yt_dlp_is_saved_as_none(self) -> None:
         metadata = self._result(title="", description="", uploader="").metadata
 
@@ -326,6 +343,7 @@ class TestDownloadResult:
 
         assert result.metadata.title is None
         assert result.metadata.uploader_url is None
+        assert result.metadata.uploader_id is None
         assert result.metadata.duration_sec is None
         assert (result.metadata.width, result.metadata.height) == (None, None)
         assert result.thumbnail_path is None

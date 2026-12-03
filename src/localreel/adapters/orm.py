@@ -36,6 +36,8 @@ class VideoORM(Base):
             unique=True,
             postgresql_where=text("status <> 'REMOVED'"),
         ),
+        # The Library and the Feed filtered to one uploader.
+        Index("ix_videos_uploader", "source", "source_uploader_id"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
@@ -54,6 +56,7 @@ class VideoORM(Base):
     source_description: Mapped[str | None] = mapped_column(Text)
     source_uploader: Mapped[str | None] = mapped_column(Text)
     source_uploader_url: Mapped[str | None] = mapped_column(Text)
+    source_uploader_id: Mapped[str | None] = mapped_column(Text)
     source_view_count: Mapped[int | None] = mapped_column(BigInteger)
     source_duration_sec: Mapped[int | None] = mapped_column(Integer)
     source_width: Mapped[int | None] = mapped_column(Integer)

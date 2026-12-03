@@ -98,6 +98,39 @@
               "default": 24,
               "title": "Limit"
             }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/VideoSource"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source"
+            }
+          },
+          {
+            "name": "uploader_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Uploader Id"
+            }
           }
         ],
         "responses": {
@@ -599,6 +632,17 @@
             ],
             "title": "Uploader Url"
           },
+          "uploader_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uploader Id"
+          },
           "duration_sec": {
             "anyOf": [
               {
@@ -666,6 +710,7 @@
           "title",
           "uploader",
           "uploader_url",
+          "uploader_id",
           "duration_sec",
           "width",
           "height",

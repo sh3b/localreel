@@ -204,6 +204,8 @@ export interface components {
 			uploader: string | null;
 			/** Uploader Url */
 			uploader_url: string | null;
+			/** Uploader Id */
+			uploader_id: string | null;
 			/** Duration Sec */
 			duration_sec: number | null;
 			/** Width */
@@ -256,6 +258,8 @@ export interface operations {
 				after?: string | null;
 				before?: string | null;
 				limit?: number;
+				source?: components['schemas']['VideoSource'] | null;
+				uploader_id?: string | null;
 			};
 			header?: never;
 			path?: never;

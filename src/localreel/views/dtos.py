@@ -18,6 +18,8 @@ class VideoCard(BaseModel):
     title: str | None
     uploader: str | None
     uploader_url: str | None
+    # With source, who uploaded it: what the list filters on.
+    uploader_id: str | None
     duration_sec: int | None
     width: int | None
     height: int | None
