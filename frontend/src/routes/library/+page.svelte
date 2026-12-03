@@ -75,11 +75,9 @@
 		shell.status = count > 0 ? `${count}${stream.complete ? '' : '+'} videos ${stream.sort}` : '';
 	});
 
-	// Load the next page while the end of the grid is within 600px of view.
-	// The margin is measured from the scrolling box, not the window, or it would
-	// never apply. The observer is rebuilt after every page because it only
-	// reports changes: on a screen tall enough to show every tile so far, the
-	// end never comes back into view, and loading would stop.
+	// `root` is the scrolling box: measured from the window, the margin would
+	// never apply. Rebuilt after every page: an observer only reports changes,
+	// so on a tall screen the end never comes back into view and loading stops.
 	$effect(() => {
 		void stream.items.length;
 		if (!sentinel || !scroller) return;

@@ -46,10 +46,8 @@
 	const video = $derived(stream.current);
 	const shape = $derived(video ? shapeOf(video.width, video.height) : 'portrait');
 
-	// How the stage is arranged. Fullscreen: the video fills the screen with the
-	// details over it. Otherwise, from tablet width up, an upright (portrait or
-	// square) video stands beside its details and a landscape one sits above
-	// them; on phones the video fills the stage with the details over it.
+	// From tablet width up, an upright video stands beside its details and a
+	// landscape one above them; on phones and in fullscreen they go over it.
 	const SHAPE_LAYOUT = { portrait: 'upright', square: 'upright', landscape: 'landscape' } as const;
 	const layout = $derived(fullscreen ? 'fullscreen' : SHAPE_LAYOUT[shape]);
 	const LAYOUT = {
@@ -117,11 +115,10 @@
 		else void stream.restart(stream.sort, stream.uploader);
 	}
 
-	// The address names the video shown, so a reload, a bookmark or Back from
-	// another page opens it again. Shallow, and replacing the history entry, so
-	// Back still leaves the Feed. Left alone while a link opens, while the panel
-	// says the linked video is gone, and during a navigation, which a write
-	// would cancel (the write itself counts as one: hence only when it differs).
+	// So a reload or a bookmark opens this video again. Replaced, not pushed, so
+	// Back still leaves the Feed. Left alone while a link opens or its video is
+	// missing, and during a navigation, which a write would cancel; a write is
+	// one itself, hence only when the address differs.
 	$effect(() => {
 		if (!video || opening || missing || navigating.to) return;
 		const list = listParams(stream.sort, stream.uploader).toString();
