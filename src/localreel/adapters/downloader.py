@@ -34,10 +34,9 @@ class YtDlpDownloader(AbstractDownloader):
             try:
                 info = ydl.sanitize_info(ydl.extract_info(url, download=True))
             except DownloadError as exc:
-                # yt-dlp's message reads "ERROR: [facebook] <id>: <reason>
-                # (caused by ...)", plus, for an error yt-dlp didn't expect,
-                # advice to report it as a bug. The reason keeps all of it but
-                # that advice.
+                # yt-dlp's message is "ERROR: [facebook] <id>: <reason>" plus,
+                # for an error it didn't expect, advice to report a bug.
+                # orig_msg is the reason alone; the rest is rebuilt below.
                 reason = str(exc).removeprefix("ERROR: ")
                 cause = exc.exc_info[1] if exc.exc_info else None
                 if isinstance(cause, ExtractorError):
@@ -94,11 +93,10 @@ class YtDlpDownloader(AbstractDownloader):
             t["filepath"] for t in info.get("thumbnails", []) if t.get("filepath")
         ]
         duration = info.get("duration")
-        # yt-dlp gives an empty string for a field the site left blank (an
-        # empty description, say); every text field saves it as None instead,
-        # so a missing value is always NULL. Facebook gives only the
-        # uploader's numeric id; facebook.com/<id> redirects to their page.
-        # Instagram gives no link, but its channel is the username.
+        # yt-dlp gives "" for a blank field; it is saved as None, so a missing
+        # value is always NULL. No uploader link from Facebook or Instagram:
+        # facebook.com/<id> redirects to the page; Instagram's channel is the
+        # username.
         uploader_url = info.get("uploader_url") or info.get("channel_url") or None
         uploader_id = info.get("uploader_id")
         if uploader_url is None and info.get("extractor_key") == "Facebook":

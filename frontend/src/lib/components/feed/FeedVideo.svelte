@@ -9,11 +9,8 @@
 		onended: () => void;
 	};
 
-	// The Feed recreates this component for every video (keyed on its id), so
-	// the position, length and play state start fresh. Shared across videos,
-	// a replaced video would leak into the next one: bind:currentTime started it
-	// where the last one ended, and a replaced video's cancelled play() set
-	// bind:paused to true and paused the new one.
+	// The Feed keys this on the video's id. Shared across videos, the next one
+	// started where the last ended, and the last one's cancelled play() paused it.
 	let { video, muted, onpausedchange, onmute, onended }: Props = $props();
 
 	let element = $state<HTMLVideoElement>();
