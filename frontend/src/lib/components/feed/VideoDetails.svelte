@@ -1,12 +1,13 @@
 <script lang="ts">
 	import type { VideoCard } from '#lib/api/client.ts';
 	import ExternalLink from '#lib/components/ExternalLink.svelte';
+	import UploaderName from '#lib/components/feed/UploaderName.svelte';
 	import VideoTitle from '#lib/components/VideoTitle.svelte';
 	import { formatDate, formatDuration, webPageUrl } from '#lib/videos/format.ts';
 
-	type Props = { video: VideoCard };
+	type Props = { video: VideoCard; onfilter: () => void };
 
-	let { video }: Props = $props();
+	let { video, onfilter }: Props = $props();
 </script>
 
 <div class="flex flex-col gap-3.5">
@@ -21,7 +22,7 @@
 		{#if video.uploader}
 			<dt>by</dt>
 			<dd class="text-fg">
-				<ExternalLink href={video.uploader_url}>{video.uploader}</ExternalLink>
+				<UploaderName {video} {onfilter} />
 			</dd>
 		{/if}
 		{#if video.duration_sec !== null}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDate, formatDuration, shapeOf, titleOf, webPageUrl } from './format.ts';
+import { formatDate, formatDuration, shapeOf, titleOf, uploaderOf, webPageUrl } from './format.ts';
 
 describe('shapeOf', () => {
 	it('tells portrait, landscape and square apart', () => {
@@ -55,5 +55,15 @@ describe('titleOf', () => {
 
 	it('names a video without a title', () => {
 		expect(titleOf(null)).toBe('Untitled video');
+	});
+});
+
+describe('uploaderOf', () => {
+	it('is the name when there is one', () => {
+		expect(uploaderOf('Justin Veenema')).toBe('Justin Veenema');
+	});
+
+	it('names an uploader without a name', () => {
+		expect(uploaderOf(null)).toBe('this uploader');
 	});
 });

@@ -3,14 +3,15 @@
 	import type { ClassValue } from 'svelte/elements';
 	import type { VideoCard } from '#lib/api/client.ts';
 	import ExternalLink from '#lib/components/ExternalLink.svelte';
+	import UploaderName from '#lib/components/feed/UploaderName.svelte';
 	import VideoTitle from '#lib/components/VideoTitle.svelte';
 	import { formatDuration, webPageUrl } from '#lib/videos/format.ts';
 
 	// The details drawn over the picture: on phones, and in fullscreen. On a
 	// wider page they sit beside the video instead (VideoDetails).
-	type Props = { video: VideoCard; class?: ClassValue; children: Snippet };
+	type Props = { video: VideoCard; class?: ClassValue; onfilter: () => void; children: Snippet };
 
-	let { video, class: extra, children }: Props = $props();
+	let { video, class: extra, onfilter, children }: Props = $props();
 </script>
 
 <div
@@ -23,9 +24,7 @@
 	<!-- The links take taps; the rest of the overlay lets them through to the video. -->
 	<p class="flex flex-wrap gap-x-4 gap-y-1 wrap-anywhere text-on-media-muted">
 		{#if video.uploader}
-			<ExternalLink href={video.uploader_url} on="media" class="pointer-events-auto">
-				{video.uploader}
-			</ExternalLink>
+			<UploaderName {video} on="media" class="pointer-events-auto" {onfilter} />
 		{/if}
 		{#if video.duration_sec !== null}<span>{formatDuration(video.duration_sec)}</span>{/if}
 		{#if webPageUrl(video.source_url)}

@@ -7,13 +7,15 @@
 	import PlayerControls from '#lib/components/feed/PlayerControls.svelte';
 	import VideoDetails from '#lib/components/feed/VideoDetails.svelte';
 	import VideoOverlay from '#lib/components/feed/VideoOverlay.svelte';
+	import NoVideosByUploader from '#lib/components/NoVideosByUploader.svelte';
 	import RemoveVideoDialog from '#lib/components/RemoveVideoDialog.svelte';
 	import StatePanel from '#lib/components/StatePanel.svelte';
 	import { isTyping } from '#lib/shell/keyboard.ts';
 	import { shell } from '#lib/shell/shell.svelte.ts';
-	import { shapeOf } from '#lib/videos/format.ts';
+	import { listFrom, listParams } from '#lib/videos/address.ts';
+	import { shapeOf, uploaderOf } from '#lib/videos/format.ts';
 	import { readSoundOn, saveSoundOn } from '#lib/videos/sound.ts';
-	import { stream } from '#lib/videos/stream.svelte.ts';
+	import { stream, type Uploader } from '#lib/videos/stream.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { navigating } from '$app/state';
@@ -78,6 +80,7 @@
 			{ keys: '← →', action: `${SKIP_SEC}s back / forward` },
 			...(canFullscreen ? [{ keys: 'f', action: 'fullscreen' }] : []),
 			{ keys: 'm', action: 'sound' },
+			{ keys: 'u', action: 'videos by this uploader' },
 			{ keys: 'x', action: 'remove' }
 		];
 		void open();
@@ -85,20 +88,24 @@
 			clearTimeout(hideTimer);
 			clearTimeout(wheelQuiet);
 			shell.hints = [];
+			shell.status = '';
 		};
 	});
 
-	// A link names a video (`?v=`) and its order (`sort`, when not the
-	// default). Without one the Feed shows what it showed last.
-	// Read from `location`: the address the Feed writes is shallow, and
-	// `page.url` keeps the one the page was opened with.
+	// While one uploader's videos play, the top bar says whose.
+	$effect(() => {
+		shell.status = stream.uploader ? `by ${uploaderOf(stream.uploaderName)}` : '';
+	});
+
+	// Without a video in the address, the Feed shows what it showed last.
+	// `location`, not `page.url`, which keeps the address the page opened with.
 	async function open() {
 		const link = new URL(location.href).searchParams;
 		const id = link.get('v');
 		if (!id) return stream.ensureLoaded();
-		const sort = link.get('sort') === 'oldest' ? 'oldest' : 'newest';
+		const { sort, uploader } = listFrom(link);
 		opening = true;
-		const opened = await stream.openAt(id, sort);
+		const opened = await stream.openAt(id, sort, uploader);
 		opening = false;
 		missing = opened === 'gone';
 		linkFailed = opened === 'failed';
@@ -107,7 +114,7 @@
 	// Retries what failed: the link, or the list from the top.
 	function tryAgain() {
 		if (linkFailed) void open();
-		else void stream.restart(stream.sort);
+		else void stream.restart(stream.sort, stream.uploader);
 	}
 
 	// The address names the video shown, so a reload, a bookmark or Back from
@@ -117,8 +124,8 @@
 	// would cancel (the write itself counts as one: hence only when it differs).
 	$effect(() => {
 		if (!video || opening || missing || navigating.to) return;
-		const sort = stream.sort === 'newest' ? '' : `&sort=${stream.sort}`;
-		const address = resolve(`/?v=${video.id}${sort}`);
+		const list = listParams(stream.sort, stream.uploader).toString();
+		const address = list ? resolve(`/?v=${video.id}&${list}`) : resolve(`/?v=${video.id}`);
 		if (location.pathname + location.search === address) return;
 		void goto(address, { shallow: true, replace: true });
 	});
@@ -148,7 +155,23 @@
 	// list loaded show up, without the Feed polling the server.
 	function startOver() {
 		finished = false;
-		void stream.restart(stream.sort);
+		void stream.restart(stream.sort, stream.uploader);
+	}
+
+	// Opens the Library on the videos of this video's uploader.
+	function showUploader() {
+		if (!video?.uploader_id) return;
+		const uploader: Uploader = {
+			source: video.source,
+			uploader_id: video.uploader_id,
+			name: video.uploader
+		};
+		void stream.restart(stream.sort, uploader);
+		void goto(resolve(`/library?${listParams(stream.sort, uploader)}`));
+	}
+
+	function showEveryone() {
+		void stream.restart(stream.sort, null);
 	}
 
 	function togglePlay() {
@@ -200,6 +223,7 @@
 			ArrowRight: () => player?.skip(SKIP_SEC),
 			f: toggleFullscreen,
 			m: toggleSound,
+			u: showUploader,
 			x: askToRemove,
 			g: () => {
 				if (finished) startOver();
@@ -267,6 +291,8 @@
 				<button type="button" class={primaryButton} onclick={tryAgain}> try again </button>
 			{/snippet}
 		</StatePanel>
+	{:else if stream.complete && stream.uploader}
+		<NoVideosByUploader onshowall={showEveryone} />
 	{:else if stream.complete}
 		<StatePanel title="Nothing here yet. Paste a link and it will be kept on your own disk.">
 			Videos show up here once they are downloaded and ready to play.
@@ -351,6 +377,7 @@
 					<!-- Phones always; fullscreen fades it out while playing untouched. -->
 					<VideoOverlay
 						{video}
+						onfilter={showUploader}
 						class={[LAYOUT[layout].overlay, overlayIdle && 'opacity-0 [&_*]:pointer-events-none']}
 					>
 						{@render controls()}
@@ -359,7 +386,7 @@
 
 				{#if !fullscreen}
 					<aside class={['hidden shrink-0 flex-col gap-6 md:flex', LAYOUT[layout].details]}>
-						<VideoDetails {video} />
+						<VideoDetails {video} onfilter={showUploader} />
 						{@render controls()}
 					</aside>
 				{/if}
