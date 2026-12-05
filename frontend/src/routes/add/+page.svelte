@@ -5,6 +5,8 @@
 	import type { SubmitResult } from '#lib/api/client.ts';
 	import QueueList from '#lib/components/add/QueueList.svelte';
 	import { primaryButton } from '#lib/components/buttons.ts';
+	import { fieldLook } from '#lib/components/fields.ts';
+	import { bar } from '#lib/components/rows.ts';
 	import { isTyping } from '#lib/shell/keyboard.ts';
 	import { shell } from '#lib/shell/shell.svelte.ts';
 
@@ -128,8 +130,10 @@
 					spellcheck="false"
 					autocomplete="off"
 					placeholder="https://www.youtube.com/watch?v=…"
-					class="min-h-40 resize-y border border-line-strong bg-surface p-3 leading-relaxed text-fg placeholder:text-faint focus:border-accent focus:outline-none"
-				></textarea>
+					class={[
+						fieldLook.page,
+						'min-h-40 resize-y p-3 leading-relaxed text-fg placeholder:text-faint focus:outline-none'
+					]}></textarea>
 
 				{#if lines.length > 0}
 					<ol aria-label="What will be sent" class="flex flex-col gap-0.5">
@@ -180,7 +184,7 @@
 		aria-label="Queue"
 		class="border-t border-line md:min-h-0 md:overflow-y-auto md:border-t-0"
 	>
-		<h2 class="flex h-bar items-center border-b border-line px-4 text-faint">queue</h2>
+		<h2 class={[bar, 'flex border-b text-faint']}>queue</h2>
 		{#if queue.loadFailed}
 			<p class="p-4 text-danger">The queue could not be loaded. Retrying every few seconds.</p>
 		{/if}

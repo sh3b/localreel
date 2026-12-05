@@ -1,53 +1,62 @@
 <script lang="ts">
-	import { onMount, type Snippet } from 'svelte';
+	import { onMount } from 'svelte';
+	import { fieldLook } from '#lib/components/fields.ts';
 	import { tagOf, type Suggestion } from '#lib/tags/tags.ts';
 
-	// A box to type a tag in, with suggestions floating by it: arrows move, tab
-	// completes, enter takes the highlighted row. `create` also offers a new
-	// tag (the editor), not only the suggested ones (a filter).
+	// The one box to type a tag in (frontend-patterns: Look and layout): the
+	// chosen tags inside it, before the cursor, and suggestions floating by it.
+	// Arrows move, tab completes, enter takes the highlighted row. `create` also
+	// offers a new tag (an editor), not only the suggested ones (a filter).
 	type Props = {
 		label: string;
+		// The chosen tags; `note` beside one is a count.
+		chips: Array<{ tag: string; note: string | null }>;
+		chipsLabel: string;
 		suggest: (typed: string) => Suggestion[];
 		taken: string[];
 		create: boolean;
+		// Offered first in a filter: the videos with no tags, and how many.
+		untagged?: { count: number; onpick: () => void };
 		on?: 'page' | 'media';
 		// The suggestions float over the page, so the layout never moves while
 		// typing; `up` where there is no room below the box.
 		drop?: 'down' | 'up';
+		// Takes the focus when it shows (the Feed's editor, opened by a key).
+		autofocus?: boolean;
 		ontake: (tag: string) => void;
-		// Backspace in an empty box.
-		onbackspace: () => void;
+		// A chip's ×, or backspace in an empty box for the last chip.
+		onremove: (tag: string) => void;
 		onclose: () => void;
-		// Shown in the box before the cursor: the tags already chosen, so the
-		// floating suggestions never cover them.
-		children?: Snippet;
 	};
 
 	let {
 		label,
+		chips,
+		chipsLabel,
 		suggest,
 		taken,
 		create,
+		untagged,
 		on = 'page',
 		drop = 'down',
+		autofocus = false,
 		ontake,
-		onbackspace,
-		onclose,
-		children
+		onremove,
+		onclose
 	}: Props = $props();
 
 	const id = $props.id();
 
 	const LOOK = {
 		page: {
-			box: 'border-line-strong bg-surface focus-within:border-accent',
+			chip: 'border-line-strong text-accent',
 			list: 'border-line bg-surface',
 			row: 'text-muted',
 			active: 'bg-bg text-fg-strong',
 			note: 'text-faint'
 		},
 		media: {
-			box: 'border-on-media-muted bg-scrim/70 focus-within:border-media-accent',
+			chip: 'border-on-media-muted bg-scrim/60 text-media-accent',
 			list: 'border-on-media-muted bg-scrim',
 			row: 'text-on-media-muted',
 			active: 'bg-on-media/15 text-on-media',
@@ -56,6 +65,13 @@
 	} as const;
 
 	const DROP = { down: 'top-full mt-1', up: 'bottom-full mb-1' } as const;
+
+	type Row = Suggestion & { kind: 'tag' | 'new' | 'untagged' };
+	const ROW_TEXT = {
+		tag: (tag: string) => `#${tag}`,
+		new: (tag: string) => `create #${tag}`,
+		untagged: () => 'untagged'
+	} as const;
 
 	let input = $state<HTMLInputElement>();
 	// The suggestions show only while the box has the focus: they float over
@@ -72,10 +88,14 @@
 			!taken.includes(typed) &&
 			!suggestions.some((suggestion) => suggestion.tag === typed)
 	);
-	const rows = $derived([
-		...suggestions.map((suggestion) => ({ ...suggestion, isNew: false })),
+	const word = $derived(text.trim().replace(/^#/, '').toLowerCase());
+	const rows: Row[] = $derived([
+		...(untagged && 'untagged'.startsWith(word)
+			? [{ kind: 'untagged' as const, tag: '', note: String(untagged.count), fillsBox: false }]
+			: []),
+		...suggestions.map((suggestion) => ({ kind: 'tag' as const, ...suggestion })),
 		...(offerNew && typed !== null
-			? [{ tag: typed, note: null, fillsBox: false, isNew: true }]
+			? [{ kind: 'new' as const, tag: typed, note: null, fillsBox: false }]
 			: [])
 	]);
 	const active = $derived(Math.min(highlighted, rows.length - 1));
@@ -90,7 +110,7 @@
 	// The Feed draws one box beside the video and one over it; only the one
 	// on screen takes focus.
 	onMount(() => {
-		if (input?.offsetParent) input.focus();
+		if (autofocus && input?.offsetParent) input.focus();
 	});
 
 	// For a page that opens the box by a key while it is already there.
@@ -100,11 +120,12 @@
 
 	// A row that fills the box is picked like typed text, so the suggestions
 	// that come before it show; picked again from the box, it is taken.
-	function pick(row: (typeof rows)[number]) {
+	function pick(row: Row) {
 		if (row.fillsBox && text !== row.tag) {
 			text = row.tag;
 		} else {
-			ontake(row.tag);
+			if (row.kind === 'untagged') untagged?.onpick();
+			else ontake(row.tag);
 			text = '';
 		}
 		highlighted = 0;
@@ -120,11 +141,12 @@
 		} else if (event.key === 'Enter') {
 			event.preventDefault();
 			if (row) pick(row);
-		} else if (event.key === 'Tab' && row && !row.isNew && text !== row.tag) {
+		} else if (event.key === 'Tab' && row?.kind === 'tag' && text !== row.tag) {
 			event.preventDefault();
 			text = row.tag;
 		} else if (event.key === 'Backspace' && text === '') {
-			onbackspace();
+			const last = chips.at(-1);
+			if (last) onremove(last.tag);
 		} else if (event.key === 'Escape') {
 			event.preventDefault();
 			onclose();
@@ -132,15 +154,33 @@
 	}
 </script>
 
-<div class="relative">
+<!-- Takes the room its row leaves. -->
+<div class="relative min-w-0 flex-1">
 	<div
-		class={[
-			'flex min-h-control flex-wrap items-center gap-x-2.5 gap-y-1.5 border px-3 py-1.5',
-			LOOK[on].box
-		]}
+		class={['flex min-h-control flex-wrap items-center gap-x-2.5 gap-y-1 px-3 py-1', fieldLook[on]]}
 	>
 		<label for={id} class="text-accent">tag&gt;</label>
-		{@render children?.()}
+		{#if chips.length > 0}
+			<!-- `contents`: the chips flow in the box's row, before the cursor. -->
+			<ul aria-label={chipsLabel} class="contents">
+				{#each chips as chip (chip.tag)}
+					<li class={['inline-flex items-center border pl-2', LOOK[on].chip]}>
+						#{chip.tag}
+						{#if chip.note}
+							<span class={['ml-1.5', LOOK[on].note]}>{chip.note}</span>
+						{/if}
+						<button
+							type="button"
+							onclick={() => onremove(chip.tag)}
+							aria-label="Remove #{chip.tag}"
+							class={['min-h-8 px-2 hover:text-danger', LOOK[on].note]}
+						>
+							×
+						</button>
+					</li>
+				{/each}
+			</ul>
+		{/if}
 		<input
 			{id}
 			bind:this={input}
@@ -166,7 +206,7 @@
 			aria-label="Suggestions"
 			class={['absolute inset-x-0 z-20 max-h-72 overflow-y-auto border', DROP[drop], LOOK[on].list]}
 		>
-			{#each rows as row, index (row.tag)}
+			{#each rows as row, index (`${row.kind}:${row.tag}`)}
 				<li>
 					<!-- Out of the tab order: the box's arrows move through these. The
 					     mousedown keeps the focus in the box, which keeps the list open. -->
@@ -181,7 +221,7 @@
 							index === active ? LOOK[on].active : LOOK[on].row
 						]}
 					>
-						<span class="min-w-0">{row.isNew ? `create #${row.tag}` : `#${row.tag}`}</span>
+						<span class="min-w-0">{ROW_TEXT[row.kind](row.tag)}</span>
 						{#if row.note}
 							<span class={['ml-auto shrink-0 text-caption whitespace-nowrap', LOOK[on].note]}>
 								{row.note}

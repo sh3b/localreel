@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { VideoSort } from '#lib/api/client.ts';
+	import { textButton } from '#lib/components/buttons.ts';
 
 	type Props = { value: VideoSort; onchange: (sort: VideoSort) => void };
 
@@ -20,10 +21,7 @@
 			onclick={() => {
 				if (!active) onchange(order.value);
 			}}
-			class={[
-				'px-2 py-1',
-				active ? 'text-accent underline underline-offset-4' : 'text-faint hover:text-fg'
-			]}
+			class={[textButton, 'px-2']}
 		>
 			{order.label}
 		</button>

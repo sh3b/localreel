@@ -53,6 +53,8 @@
 	--lr-tile-gap: 14px;
 	/* Buttons and boxes, so controls side by side line up; a comfortable tap. */
 	--lr-control-height: 44px;
+	/* The phone's tabs at the bottom: a bigger tap than a control. */
+	--lr-tabs-height: 56px;
 }
 
 [data-theme='tool-light'] {

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { textButton } from '#lib/components/buttons.ts';
 	import { applyTheme, nextTheme, resolveTheme, THEMES, type ThemeId } from '#lib/theme/themes.ts';
 
 	let theme = $state<ThemeId>(THEMES[0].id);
@@ -19,7 +20,7 @@
 <button
 	type="button"
 	onclick={toggle}
-	class="shrink-0 border border-line px-2 py-1 text-faint hover:border-line-strong hover:text-fg"
+	class={[textButton, 'shrink-0']}
 	aria-label="Switch theme, now {label}"
 >
 	theme: {label}
