@@ -14,6 +14,8 @@ function card(n: number): VideoCard {
 		uploader: null,
 		uploader_url: null,
 		uploader_id: null,
+		tags: [],
+		source_tags: [],
 		duration_sec: 10,
 		width: 1080,
 		height: 1920,

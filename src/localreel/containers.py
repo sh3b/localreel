@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from localreel.adapters.downloader import YtDlpDownloader
 from localreel.adapters.unit_of_work import PostgresUnitOfWork
 from localreel.domain.commands import (
+    ChangeTags,
     MarkFailed,
     MarkReady,
     PurgeVideo,
@@ -17,6 +18,7 @@ from localreel.domain.commands import (
 from localreel.domain.events import VideoFailed
 from localreel.service_layer.download_service import DownloadService
 from localreel.service_layer.handlers.commands import (
+    ChangeTagsHandler,
     MarkFailedHandler,
     MarkReadyHandler,
     PurgeVideoHandler,
@@ -63,6 +65,7 @@ class Container(containers.DeclarativeContainer):
                 RetryVideo: providers.Factory(RetryVideoHandler, uow=uow),
                 RemoveVideo: providers.Factory(RemoveVideoHandler, uow=uow),
                 PurgeVideo: providers.Factory(PurgeVideoHandler, uow=uow),
+                ChangeTags: providers.Factory(ChangeTagsHandler, uow=uow),
             }
         ),
         event_handlers=providers.Dict(

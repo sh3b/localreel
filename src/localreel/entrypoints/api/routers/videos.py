@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Query, status
 from fastapi.exceptions import RequestValidationError
 
 from localreel.containers import Container
-from localreel.domain.commands import RemoveVideo, RetryVideo, SubmitURL
+from localreel.domain.commands import ChangeTags, RemoveVideo, RetryVideo, SubmitURL
 from localreel.domain.exceptions import (
     DuplicateVideo,
     InvalidStatusTransition,
@@ -17,13 +17,21 @@ from localreel.domain.exceptions import (
 from localreel.domain.unit_of_work import AbstractUnitOfWork
 from localreel.domain.value_objects import SourceURL, VideoSource, VideoStatus
 from localreel.entrypoints.api.schemas.videos import (
+    ChangeTagsRequest,
     SubmitOutcome,
     SubmitResult,
     SubmitURLRequest,
     SubmitURLsRequest,
 )
 from localreel.service_layer.message_bus import MessageBus
-from localreel.views.dtos import QueuePage, SavedLink, VideoCard, VideoPage, VideoSort
+from localreel.views.dtos import (
+    QueuePage,
+    SavedLink,
+    TagCounts,
+    VideoCard,
+    VideoPage,
+    VideoSort,
+)
 from localreel.views.videos import VideoView
 
 router = APIRouter()
@@ -134,6 +142,23 @@ def retry_failed_videos(
             bus.handle(RetryVideo(video_id=video_id))
 
 
+@router.post("/videos/tags", status_code=status.HTTP_204_NO_CONTENT)
+@inject
+def change_tags(
+    body: ChangeTagsRequest,
+    uow: Annotated[AbstractUnitOfWork, Depends(Provide[Container.uow])],
+    bus: Annotated[MessageBus, Depends(Provide[Container.message_bus])],
+) -> None:
+    # One transaction per video; one removed meanwhile is skipped.
+    for video_id in body.video_ids:
+        with suppress(VideoNotFound), uow:
+            bus.handle(
+                ChangeTags(
+                    video_id=video_id, add=tuple(body.add), remove=tuple(body.remove)
+                )
+            )
+
+
 @router.delete("/videos/{video_id}", status_code=status.HTTP_204_NO_CONTENT)
 @inject
 def remove_video(
@@ -210,3 +235,11 @@ def get_video(
     if card is None:
         raise VideoNotFound(f"Video {video_id} not found")
     return card
+
+
+@router.get("/tags")
+@inject
+def tag_counts(
+    view: Annotated[VideoView, Depends(Provide[Container.video_view])],
+) -> TagCounts:
+    return view.tag_counts()

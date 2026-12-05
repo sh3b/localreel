@@ -9,7 +9,7 @@ from localreel.adapters.orm import VideoORM
 from localreel.domain.exceptions import DuplicateVideo, VideoNotFound
 from localreel.domain.models.video import Video
 from localreel.domain.repository import AbstractVideoRepository
-from localreel.domain.value_objects import SourceMetadata, VideoStatus
+from localreel.domain.value_objects import SourceMetadata, Tag, VideoStatus
 
 
 class PostgresVideoRepository(AbstractVideoRepository):
@@ -100,6 +100,7 @@ class PostgresVideoRepository(AbstractVideoRepository):
                 uploader=row.source_uploader,
                 uploader_url=row.source_uploader_url,
                 uploader_id=row.source_uploader_id,
+                tags=tuple(row.source_tags or ()),
                 view_count=row.source_view_count,
                 duration_sec=row.source_duration_sec,
                 width=row.source_width,
@@ -118,6 +119,7 @@ class PostgresVideoRepository(AbstractVideoRepository):
             thumbnail_path=row.thumbnail_path,
             source_metadata=source_metadata,
             error=row.error,
+            tags=frozenset(Tag(name) for name in row.tags),
         )
 
     @staticmethod
@@ -132,6 +134,7 @@ class PostgresVideoRepository(AbstractVideoRepository):
             file_path=video.file_path,
             thumbnail_path=video.thumbnail_path,
             error=video.error,
+            tags=sorted(tag.name for tag in video.tags),
         )
 
         metadata = video.source_metadata
@@ -141,6 +144,7 @@ class PostgresVideoRepository(AbstractVideoRepository):
             row.source_uploader = metadata.uploader
             row.source_uploader_url = metadata.uploader_url
             row.source_uploader_id = metadata.uploader_id
+            row.source_tags = list(metadata.tags)
             row.source_view_count = metadata.view_count
             row.source_duration_sec = metadata.duration_sec
             row.source_width = metadata.width

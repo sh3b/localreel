@@ -247,6 +247,16 @@ class TestDownloadResult:
 
         assert result.thumbnail_path is None
 
+    def test_keeps_the_sites_tags_as_given(self) -> None:
+        result = self._result(tags=["Me at the zoo", "elephants"])
+
+        assert result.metadata.tags == ("Me at the zoo", "elephants")
+
+    def test_keeps_only_the_sites_tags_that_are_text(self) -> None:
+        result = self._result(tags=["elephants", None, 2005])
+
+        assert result.metadata.tags == ("elephants",)
+
     def test_maps_the_metadata(self) -> None:
         metadata = self._result().metadata
 
@@ -344,6 +354,7 @@ class TestDownloadResult:
         assert result.metadata.title is None
         assert result.metadata.uploader_url is None
         assert result.metadata.uploader_id is None
+        assert result.metadata.tags == ()
         assert result.metadata.duration_sec is None
         assert (result.metadata.width, result.metadata.height) == (None, None)
         assert result.thumbnail_path is None

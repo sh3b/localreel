@@ -20,6 +20,9 @@ class VideoCard(BaseModel):
     uploader_url: str | None
     # With source, who uploaded it: what the list filters on.
     uploader_id: str | None
+    tags: list[str]
+    # The site's keywords that can be tags, offered as suggestions.
+    source_tags: list[str]
     duration_sec: int | None
     width: int | None
     height: int | None
@@ -28,6 +31,19 @@ class VideoCard(BaseModel):
     saved_at: datetime
     playback_url: str
     thumbnail_url: str | None
+
+
+class TagCount(BaseModel):
+    name: str
+    count: int
+
+
+# Of the ready videos: the ones the Library and the Feed show.
+class TagCounts(BaseModel):
+    # Most used first.
+    tags: list[TagCount]
+    videos: int
+    untagged: int
 
 
 class VideoPage(BaseModel):

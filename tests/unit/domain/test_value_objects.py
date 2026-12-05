@@ -1,7 +1,11 @@
 import pytest
 
-from localreel.domain.exceptions import UnsupportedSource
-from localreel.domain.value_objects import SourceURL, VideoSource
+from localreel.domain.exceptions import InvalidTag, UnsupportedSource
+from localreel.domain.value_objects import (
+    SourceURL,
+    Tag,
+    VideoSource,
+)
 
 
 class TestVideoSourceFromUrl:
@@ -132,3 +136,36 @@ class TestSourceURLKey:
         url = "https://youtu.be/jNQXAC9IVRw?si=abc123"
 
         assert SourceURL.parse(url).url == url
+
+
+class TestTagParse:
+    @pytest.mark.parametrize(
+        ("word", "tag"),
+        [
+            ("cooking", "cooking"),
+            ("Cooking", "cooking"),
+            ("#cooking", "cooking"),
+            ("15-minute_lunch", "15-minute_lunch"),
+            ("Café", "café"),
+            ("قرآن", "قرآن"),
+            ("قُرْآن", "قُرْآن"),
+            ("हिंदी", "हिंदी"),
+            ("a" * 40, "a" * 40),
+        ],
+    )
+    def test_accepts_a_tag(self, word: str, tag: str) -> None:
+        assert Tag.parse(word) == Tag(tag)
+
+    @pytest.mark.parametrize(
+        "word", ["c++", "kwo.owk", "two words", "#", "", "a" * 41, "##cooking"]
+    )
+    def test_refuses_what_cannot_be_a_tag(self, word: str) -> None:
+        with pytest.raises(InvalidTag):
+            Tag.parse(word)
+
+
+class TestTagParseAll:
+    def test_every_word_is_a_tag_once(self) -> None:
+        tags = Tag.parse_all(["cooking #Pasta", "  ", "COOKING"])
+
+        assert tags == {Tag("cooking"), Tag("pasta")}

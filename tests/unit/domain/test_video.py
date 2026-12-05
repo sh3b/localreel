@@ -3,9 +3,9 @@ from uuid import uuid7
 import pytest
 
 from localreel.domain.events import VideoFailed
-from localreel.domain.exceptions import InvalidStatusTransition
+from localreel.domain.exceptions import InvalidStatusTransition, InvalidTag
 from localreel.domain.models.video import Video
-from localreel.domain.value_objects import SourceURL, VideoSource, VideoStatus
+from localreel.domain.value_objects import SourceURL, Tag, VideoSource, VideoStatus
 from tests.factories import SourceMetadataFactory, VideoFactory
 
 
@@ -23,6 +23,7 @@ class TestCreate:
         assert video.source_key == "youtube:jNQXAC9IVRw"
         assert video.status is VideoStatus.PENDING
         assert video.attempts == 0
+        assert video.tags == frozenset()
 
 
 class TestDownloadTransitions:
@@ -233,3 +234,30 @@ class TestCollectEvents:
 
         assert video.collect_events() == [VideoFailed(video.id)]
         assert video.collect_events() == []
+
+
+class TestTags:
+    def test_add_tags_keeps_the_ones_it_has(self) -> None:
+        video = VideoFactory.build()
+        video.add_tags(["cooking"])
+
+        video.add_tags(["#Pasta", "cooking"])
+
+        assert video.tags == {Tag("cooking"), Tag("pasta")}
+
+    def test_remove_tags_leaves_the_others(self) -> None:
+        video = VideoFactory.build()
+        video.add_tags(["cooking pasta"])
+
+        video.remove_tags(["#Pasta", "baking"])
+
+        assert video.tags == {Tag("cooking")}
+
+    def test_a_word_that_cannot_be_a_tag_changes_nothing(self) -> None:
+        video = VideoFactory.build()
+        video.add_tags(["cooking"])
+
+        with pytest.raises(InvalidTag):
+            video.add_tags(["pasta", "c++"])
+
+        assert video.tags == {Tag("cooking")}

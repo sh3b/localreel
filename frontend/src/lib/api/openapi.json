@@ -253,6 +253,37 @@
         }
       }
     },
+    "/api/videos/tags": {
+      "post": {
+        "summary": "Change Tags",
+        "operationId": "change_tags_api_videos_tags_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeTagsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/videos/{video_id}": {
       "delete": {
         "summary": "Remove Video",
@@ -365,10 +396,63 @@
           }
         }
       }
+    },
+    "/api/tags": {
+      "get": {
+        "summary": "Tag Counts",
+        "operationId": "tag_counts_api_tags_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagCounts"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "ChangeTagsRequest": {
+        "properties": {
+          "video_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Video Ids"
+          },
+          "add": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Add",
+            "default": []
+          },
+          "remove": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Remove",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "video_ids"
+        ],
+        "title": "ChangeTagsRequest"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -552,6 +636,50 @@
         ],
         "title": "SubmitURLsRequest"
       },
+      "TagCount": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "count"
+        ],
+        "title": "TagCount"
+      },
+      "TagCounts": {
+        "properties": {
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/TagCount"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "videos": {
+            "type": "integer",
+            "title": "Videos"
+          },
+          "untagged": {
+            "type": "integer",
+            "title": "Untagged"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tags",
+          "videos",
+          "untagged"
+        ],
+        "title": "TagCounts"
+      },
       "ValidationError": {
         "properties": {
           "loc": {
@@ -643,6 +771,20 @@
             ],
             "title": "Uploader Id"
           },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "source_tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Source Tags"
+          },
           "duration_sec": {
             "anyOf": [
               {
@@ -711,6 +853,8 @@
           "uploader",
           "uploader_url",
           "uploader_id",
+          "tags",
+          "source_tags",
           "duration_sec",
           "width",
           "height",

@@ -530,6 +530,70 @@ class TestListVideos:
         return video
 
 
+class TestChangeTags:
+    def test_changes_the_tags_of_each_video_and_skips_one_gone(
+        self, client: TestClient, session: Session
+    ) -> None:
+        first = TestListVideos._ready(session, "https://youtu.be/jNQXAC9IVRw")
+        second = TestListVideos._ready(session, "https://youtu.be/dQw4w9WgXcQ")
+        ids = [str(first.id), str(uuid7()), str(second.id)]
+
+        response = client.post(
+            "/api/videos/tags", json={"video_ids": ids, "add": ["Cooking pasta"]}
+        )
+
+        assert response.status_code == 204
+        assert self._tags(session, first) == ["cooking", "pasta"]
+        assert self._tags(session, second) == ["cooking", "pasta"]
+
+    def test_refuses_a_word_that_cannot_be_a_tag(
+        self, client: TestClient, session: Session
+    ) -> None:
+        video = TestListVideos._ready(session, "https://youtu.be/jNQXAC9IVRw")
+
+        response = client.post(
+            "/api/videos/tags", json={"video_ids": [str(video.id)], "add": ["c++"]}
+        )
+
+        assert response.status_code == 422
+        assert "'c++'" in response.json()["detail"]
+        assert self._tags(session, video) == []
+
+    @pytest.mark.parametrize("count", [0, 101])
+    def test_refuses_no_videos_or_more_than_100(
+        self, client: TestClient, count: int
+    ) -> None:
+        ids = [str(uuid7()) for _ in range(count)]
+
+        response = client.post(
+            "/api/videos/tags", json={"video_ids": ids, "add": ["cooking"]}
+        )
+
+        assert response.status_code == 422
+
+    @staticmethod
+    def _tags(session: Session, video: Video) -> list[str]:
+        return session.scalars(
+            select(VideoORM.tags).where(VideoORM.id == video.id)
+        ).one()
+
+
+class TestTagCounts:
+    def test_counts_the_tags(self, client: TestClient, session: Session) -> None:
+        video = TestListVideos._ready(session, "https://youtu.be/jNQXAC9IVRw")
+        client.post(
+            "/api/videos/tags", json={"video_ids": [str(video.id)], "add": ["cooking"]}
+        )
+
+        response = client.get("/api/tags")
+
+        assert response.json() == {
+            "tags": [{"name": "cooking", "count": 1}],
+            "videos": 1,
+            "untagged": 0,
+        }
+
+
 class TestGetVideo:
     def test_returns_a_ready_video_as_a_card(
         self, client: TestClient, session: Session

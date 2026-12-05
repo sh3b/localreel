@@ -47,3 +47,10 @@ class RemoveVideo(Command):
 @dataclass(frozen=True)
 class PurgeVideo(Command):
     video_id: UUID
+
+
+@dataclass(frozen=True)
+class ChangeTags(Command):
+    video_id: UUID
+    add: tuple[str, ...]
+    remove: tuple[str, ...]
