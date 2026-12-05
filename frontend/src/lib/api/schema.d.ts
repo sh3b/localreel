@@ -329,6 +329,8 @@ export interface operations {
 				limit?: number;
 				source?: components['schemas']['VideoSource'] | null;
 				uploader_id?: string | null;
+				tag?: string[] | null;
+				untagged?: boolean;
 			};
 			header?: never;
 			path?: never;
@@ -597,7 +599,12 @@ export interface operations {
 	};
 	tag_counts_api_tags_get: {
 		parameters: {
-			query?: never;
+			query?: {
+				source?: components['schemas']['VideoSource'] | null;
+				uploader_id?: string | null;
+				tag?: string[] | null;
+				untagged?: boolean;
+			};
 			header?: never;
 			path?: never;
 			cookie?: never;
@@ -611,6 +618,15 @@ export interface operations {
 				};
 				content: {
 					'application/json': components['schemas']['TagCounts'];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['HTTPValidationError'];
 				};
 			};
 		};

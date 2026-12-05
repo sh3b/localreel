@@ -502,6 +502,33 @@ class TestListVideos:
         assert error["loc"] == ["query", missing]
         assert error["msg"] == "Give source and uploader_id together"
 
+    def test_lists_the_videos_with_a_tag_typed_any_way(
+        self, client: TestClient, session: Session
+    ) -> None:
+        video = self._ready(session, "https://youtu.be/jNQXAC9IVRw")
+        self._ready(session, "https://youtu.be/dQw4w9WgXcQ")
+        client.post(
+            "/api/videos/tags", json={"video_ids": [str(video.id)], "add": ["cooking"]}
+        )
+
+        page = client.get("/api/videos", params={"tag": "#Cooking"}).json()
+
+        assert [card["id"] for card in page["items"]] == [str(video.id)]
+
+    @pytest.mark.parametrize("path", ["/api/videos", "/api/tags"])
+    def test_rejects_a_tag_with_untagged(self, client: TestClient, path: str) -> None:
+        response = client.get(path, params={"tag": "cooking", "untagged": "true"})
+
+        assert response.status_code == 422
+        [error] = response.json()["detail"]
+        assert error["loc"] == ["query", "untagged"]
+        assert error["msg"] == "Give tag or untagged, not both"
+
+    def test_rejects_a_word_that_cannot_be_a_tag(self, client: TestClient) -> None:
+        response = client.get("/api/videos", params={"tag": "c++"})
+
+        assert response.status_code == 422
+
     def test_rejects_an_empty_uploader_id(self, client: TestClient) -> None:
         response = client.get(
             "/api/videos", params={"source": "YOUTUBE", "uploader_id": ""}
@@ -592,6 +619,17 @@ class TestTagCounts:
             "videos": 1,
             "untagged": 0,
         }
+
+    def test_counts_within_a_filter(self, client: TestClient, session: Session) -> None:
+        video = TestListVideos._ready(session, "https://youtu.be/jNQXAC9IVRw")
+        TestListVideos._ready(session, "https://youtu.be/dQw4w9WgXcQ")
+        client.post(
+            "/api/videos/tags", json={"video_ids": [str(video.id)], "add": ["cooking"]}
+        )
+
+        response = client.get("/api/tags", params={"untagged": "true"})
+
+        assert response.json() == {"tags": [], "videos": 1, "untagged": 1}
 
 
 class TestGetVideo:

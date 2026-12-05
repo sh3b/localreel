@@ -15,7 +15,12 @@ from localreel.domain.exceptions import (
     VideoNotFound,
 )
 from localreel.domain.unit_of_work import AbstractUnitOfWork
-from localreel.domain.value_objects import SourceURL, VideoSource, VideoStatus
+from localreel.domain.value_objects import (
+    SourceURL,
+    Tag,
+    VideoSource,
+    VideoStatus,
+)
 from localreel.entrypoints.api.schemas.videos import (
     ChangeTagsRequest,
     SubmitOutcome,
@@ -181,6 +186,9 @@ def list_videos(
     # Together, one uploader's videos only.
     source: VideoSource | None = None,
     uploader_id: Annotated[str | None, Query(min_length=1)] = None,
+    # Only the videos carrying every one.
+    tag: Annotated[list[str] | None, Query()] = None,
+    untagged: bool = False,
 ) -> VideoPage:
     if after is not None and before is not None:
         # The shape of FastAPI's own 422, which the schema declares.
@@ -194,6 +202,27 @@ def list_videos(
                 }
             ]
         )
+    _check_filter(source, uploader_id, tag, untagged)
+    return view.list_videos(
+        sort=sort,
+        after=after,
+        before=before,
+        limit=limit,
+        source=source,
+        uploader_id=uploader_id,
+        tags=Tag.parse_all(tag or []),
+        untagged=untagged,
+    )
+
+
+# The filters GET /videos and GET /tags share. The 422s are in the shape of
+# FastAPI's own, which the schema declares.
+def _check_filter(
+    source: VideoSource | None,
+    uploader_id: str | None,
+    tag: list[str] | None,
+    untagged: bool,
+) -> None:
     if (source is None) != (uploader_id is None):
         raise RequestValidationError(
             [
@@ -205,14 +234,17 @@ def list_videos(
                 }
             ]
         )
-    return view.list_videos(
-        sort=sort,
-        after=after,
-        before=before,
-        limit=limit,
-        source=source,
-        uploader_id=uploader_id,
-    )
+    if tag and untagged:
+        raise RequestValidationError(
+            [
+                {
+                    "type": "value_error",
+                    "loc": ("query", "untagged"),
+                    "msg": "Give tag or untagged, not both",
+                    "input": True,
+                }
+            ]
+        )
 
 
 @router.get("/videos/queue")
@@ -241,5 +273,16 @@ def get_video(
 @inject
 def tag_counts(
     view: Annotated[VideoView, Depends(Provide[Container.video_view])],
+    # The same filters as GET /videos: the counts of the list it shows.
+    source: VideoSource | None = None,
+    uploader_id: Annotated[str | None, Query(min_length=1)] = None,
+    tag: Annotated[list[str] | None, Query()] = None,
+    untagged: bool = False,
 ) -> TagCounts:
-    return view.tag_counts()
+    _check_filter(source, uploader_id, tag, untagged)
+    return view.tag_counts(
+        source=source,
+        uploader_id=uploader_id,
+        tags=Tag.parse_all(tag or []),
+        untagged=untagged,
+    )

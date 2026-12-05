@@ -115,12 +115,16 @@ class VideoView:
         limit: int,
         source: VideoSource | None,
         uploader_id: str | None,
+        tags: frozenset[Tag],
+        untagged: bool,
     ) -> VideoPage:
-        query = self._card_query()
-        if source is not None:
-            query = query.where(VideoORM.source == source)
-        if uploader_id is not None:
-            query = query.where(VideoORM.source_uploader_id == uploader_id)
+        query = self._filtered(
+            self._card_query(),
+            source=source,
+            uploader_id=uploader_id,
+            tags=tags,
+            untagged=untagged,
+        )
         if before is None:
             return self._page(query, sort=sort, after=after, limit=limit)
         # The page before a video is the page after it in the other order,
@@ -129,6 +133,28 @@ class VideoView:
             query, sort=self._OTHER_ORDER[sort], after=before, limit=limit
         )
         return VideoPage(items=page.items[::-1], next_cursor=page.next_cursor)
+
+    # One uploader's videos (source with uploader_id), the ones carrying every
+    # tag given, or the untagged ones; the list and the counts alike.
+    @staticmethod
+    def _filtered(
+        query: Select[tuple[Any, ...]],
+        *,
+        source: VideoSource | None,
+        uploader_id: str | None,
+        tags: frozenset[Tag],
+        untagged: bool,
+    ) -> Select[tuple[Any, ...]]:
+        if source is not None:
+            query = query.where(VideoORM.source == source)
+        if uploader_id is not None:
+            query = query.where(VideoORM.source_uploader_id == uploader_id)
+        if tags:
+            names = sorted(tag.name for tag in tags)
+            query = query.where(VideoORM.tags.contains(names))
+        if untagged:
+            query = query.where(func.cardinality(VideoORM.tags) == 0)
+        return query
 
     def _page(
         self,
@@ -160,19 +186,38 @@ class VideoView:
             items=[self._card(row) for row in rows], next_cursor=next_cursor
         )
 
-    def tag_counts(self) -> TagCounts:
-        ready = VideoORM.status == VideoStatus.READY
-        tags = select(func.unnest(VideoORM.tags).label("name")).where(ready).subquery()
+    def tag_counts(
+        self,
+        *,
+        source: VideoSource | None,
+        uploader_id: str | None,
+        tags: frozenset[Tag],
+        untagged: bool,
+    ) -> TagCounts:
+        def ready(query: Select[tuple[Any, ...]]) -> Select[tuple[Any, ...]]:
+            return self._filtered(
+                query.where(VideoORM.status == VideoStatus.READY),
+                source=source,
+                uploader_id=uploader_id,
+                tags=tags,
+                untagged=untagged,
+            )
+
+        names = ready(select(func.unnest(VideoORM.tags).label("name"))).subquery()
         count = func.count().label("count")
         tags_query = (
-            select(tags.c.name, count)
-            .group_by(tags.c.name)
-            .order_by(count.desc(), tags.c.name)
+            select(names.c.name, count)
+            .group_by(names.c.name)
+            .order_by(count.desc(), names.c.name)
         )
-        totals_query = select(
-            func.count().label("videos"),
-            func.count().filter(func.cardinality(VideoORM.tags) == 0).label("untagged"),
-        ).where(ready)
+        totals_query = ready(
+            select(
+                func.count().label("videos"),
+                func.count()
+                .filter(func.cardinality(VideoORM.tags) == 0)
+                .label("untagged"),
+            )
+        )
 
         with self._session_factory() as session:
             tag_rows = session.execute(tags_query).all()
