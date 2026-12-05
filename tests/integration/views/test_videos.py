@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from localreel.adapters.orm import VideoORM
 from localreel.adapters.repository import PostgresVideoRepository
 from localreel.domain.models.video import Video
-from localreel.domain.value_objects import SourceMetadata, VideoSource, VideoStatus
+from localreel.domain.value_objects import SourceMetadata, Tag, VideoSource, VideoStatus
 from localreel.views.dtos import (
     QueueTotals,
     SavedLink,
@@ -107,6 +107,8 @@ class TestListVideos:
             limit=2,
             source=None,
             uploader_id=None,
+            tags=frozenset(),
+            untagged=False,
         )
 
         assert [card.id for card in page.items] == [newest.id, middle.id]
@@ -125,6 +127,8 @@ class TestListVideos:
             limit=2,
             source=None,
             uploader_id=None,
+            tags=frozenset(),
+            untagged=False,
         )
 
         assert len(page.items) == 2
@@ -189,6 +193,8 @@ class TestListVideos:
             limit=1,
             source=None,
             uploader_id=None,
+            tags=frozenset(),
+            untagged=False,
         )
 
         assert [card.id for card in page.items] == [newer.id]
@@ -207,6 +213,8 @@ class TestListVideos:
             limit=24,
             source=None,
             uploader_id=None,
+            tags=frozenset(),
+            untagged=False,
         )
 
         assert page.items == []
@@ -279,6 +287,81 @@ class TestListVideos:
 
         assert [card.id for card in cards] == [oldest.id]
 
+    def test_lists_only_the_videos_with_every_tag(
+        self, session: Session, video_view: VideoView
+    ) -> None:
+        both = self._ready(
+            session, "https://youtu.be/jNQXAC9IVRw", tags=["cooking pasta"]
+        )
+        self._ready(session, "https://youtu.be/dQw4w9WgXcQ", tags=["cooking"])
+        self._ready(session, "https://youtu.be/9bZkp7q19f0")
+
+        cards = self._cards(video_view, tags=frozenset({Tag("cooking"), Tag("pasta")}))
+
+        assert [card.id for card in cards] == [both.id]
+
+    def test_lists_only_the_untagged_videos(
+        self, session: Session, video_view: VideoView
+    ) -> None:
+        self._ready(session, "https://youtu.be/jNQXAC9IVRw", tags=["cooking"])
+        untagged = self._ready(session, "https://youtu.be/dQw4w9WgXcQ")
+
+        cards = self._cards(video_view, untagged=True)
+
+        assert [card.id for card in cards] == [untagged.id]
+
+    def test_a_tag_and_the_uploader_both_apply(
+        self, session: Session, video_view: VideoView
+    ) -> None:
+        theirs = self._ready(session, "https://youtu.be/jNQXAC9IVRw", tags=["cooking"])
+        self._ready(
+            session,
+            "https://youtu.be/dQw4w9WgXcQ",
+            metadata=SourceMetadataFactory.build(
+                uploader_id="UCuAXFkgsw1L7xaCfnd5JJOw"
+            ),
+            tags=["cooking"],
+        )
+        self._ready(session, "https://youtu.be/9bZkp7q19f0")
+
+        cards = self._cards(
+            video_view,
+            source=VideoSource.YOUTUBE,
+            uploader_id="UC4QobU6STFB0P71PMvOGN5A",
+            tags=frozenset({Tag("cooking")}),
+        )
+
+        assert [card.id for card in cards] == [theirs.id]
+
+    def test_continues_after_the_cursor_with_a_tag(
+        self, session: Session, video_view: VideoView
+    ) -> None:
+        oldest = self._ready(session, "https://youtu.be/jNQXAC9IVRw", tags=["cooking"])
+        self._ready(session, "https://youtu.be/dQw4w9WgXcQ")
+        newest = self._ready(session, "https://youtu.be/9bZkp7q19f0", tags=["cooking"])
+
+        cards = self._cards(
+            video_view, after=newest.id, tags=frozenset({Tag("cooking")})
+        )
+
+        assert [card.id for card in cards] == [oldest.id]
+
+    def test_goes_back_from_the_cursor_with_a_tag(
+        self, session: Session, video_view: VideoView
+    ) -> None:
+        oldest = self._ready(session, "https://youtu.be/jNQXAC9IVRw", tags=["cooking"])
+        self._ready(session, "https://youtu.be/dQw4w9WgXcQ")
+        newest = self._ready(session, "https://youtu.be/9bZkp7q19f0", tags=["cooking"])
+
+        cards = self._cards(
+            video_view,
+            sort=VideoSort.OLDEST,
+            before=newest.id,
+            tags=frozenset({Tag("cooking")}),
+        )
+
+        assert [card.id for card in cards] == [oldest.id]
+
     def test_facebook_titles_come_from_the_description(
         self, session: Session, video_view: VideoView
     ) -> None:
@@ -339,6 +422,8 @@ class TestListVideos:
         before: UUID | None = None,
         source: VideoSource | None = None,
         uploader_id: str | None = None,
+        tags: frozenset[Tag] = frozenset(),
+        untagged: bool = False,
     ) -> list[VideoCard]:
         page = video_view.list_videos(
             sort=sort,
@@ -347,6 +432,8 @@ class TestListVideos:
             limit=24,
             source=source,
             uploader_id=uploader_id,
+            tags=tags,
+            untagged=untagged,
         )
         return page.items
 
@@ -411,7 +498,9 @@ class TestTagCounts:
         PostgresVideoRepository(session).add(waiting)
         session.commit()
 
-        counts = video_view.tag_counts()
+        counts = video_view.tag_counts(
+            source=None, uploader_id=None, tags=frozenset(), untagged=False
+        )
 
         assert counts.tags == [
             TagCount(name="cooking", count=2),
@@ -419,6 +508,31 @@ class TestTagCounts:
             TagCount(name="pasta", count=1),
         ]
         assert (counts.videos, counts.untagged) == (3, 1)
+
+    def test_counts_within_the_filter(
+        self, session: Session, video_view: VideoView
+    ) -> None:
+        TestListVideos._ready(
+            session, "https://youtu.be/jNQXAC9IVRw", tags=["cooking pasta"]
+        )
+        TestListVideos._ready(
+            session, "https://youtu.be/dQw4w9WgXcQ", tags=["cooking baking"]
+        )
+        TestListVideos._ready(session, "https://youtu.be/9bZkp7q19f0", tags=["pasta"])
+
+        counts = video_view.tag_counts(
+            source=None,
+            uploader_id=None,
+            tags=frozenset({Tag("cooking")}),
+            untagged=False,
+        )
+
+        assert counts.tags == [
+            TagCount(name="cooking", count=2),
+            TagCount(name="baking", count=1),
+            TagCount(name="pasta", count=1),
+        ]
+        assert (counts.videos, counts.untagged) == (2, 0)
 
 
 class TestListQueue:
