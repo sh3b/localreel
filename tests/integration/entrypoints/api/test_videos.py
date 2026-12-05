@@ -40,7 +40,9 @@ class TestSubmitURL:
         self, client: TestClient, session: Session, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         client.post("/api/videos", json={"url": "https://youtu.be/jNQXAC9IVRw"})
-        monkeypatch.setattr(PostgresVideoRepository, "exists", lambda *_, **__: False)
+        monkeypatch.setattr(
+            PostgresVideoRepository, "id_by_source_key", lambda *_, **__: None
+        )
 
         response = client.post(
             "/api/videos", json={"url": "https://youtu.be/jNQXAC9IVRw"}
@@ -171,7 +173,9 @@ class TestSubmitURLs:
         video = VideoFactory.build(source_url="https://youtu.be/jNQXAC9IVRw")
         PostgresVideoRepository(session).add(video)
         session.commit()
-        monkeypatch.setattr(PostgresVideoRepository, "exists", lambda *_, **__: False)
+        monkeypatch.setattr(
+            PostgresVideoRepository, "id_by_source_key", lambda *_, **__: None
+        )
 
         response = client.post(
             "/api/videos/batch",
@@ -186,6 +190,49 @@ class TestSubmitURLs:
         assert lost["video_id"] == str(video.id)
         assert saved["result"] == "added"
         assert len(session.scalars(select(VideoORM)).all()) == 2
+
+    def test_saves_new_links_with_the_tags_and_adds_them_to_saved_ones(
+        self, client: TestClient, session: Session
+    ) -> None:
+        saved = VideoFactory.build(source_url="https://youtu.be/jNQXAC9IVRw")
+        saved.add_tags(["baking"])
+        PostgresVideoRepository(session).add(saved)
+        session.commit()
+
+        response = client.post(
+            "/api/videos/batch",
+            json={
+                "urls": [
+                    "https://youtu.be/jNQXAC9IVRw",
+                    "https://youtu.be/dQw4w9WgXcQ",
+                ],
+                "tags": ["Cooking", "#pasta"],
+            },
+        )
+
+        old, new = response.json()
+        assert (old["result"], new["result"]) == ("queued", "added")
+        tags = {
+            str(row.id): row.tags for row in session.scalars(select(VideoORM)).all()
+        }
+        assert tags == {
+            str(saved.id): ["baking", "cooking", "pasta"],
+            new["video_id"]: ["cooking", "pasta"],
+        }
+
+    # Even when no link is saved, which would never reach the tag.
+    @pytest.mark.parametrize(
+        "url", ["https://youtu.be/jNQXAC9IVRw", "https://vimeo.com/12345"]
+    )
+    def test_refuses_a_word_that_cannot_be_a_tag_and_saves_nothing(
+        self, client: TestClient, session: Session, url: str
+    ) -> None:
+        response = client.post(
+            "/api/videos/batch", json={"urls": [url], "tags": ["c++"]}
+        )
+
+        assert response.status_code == 422
+        assert session.scalars(select(VideoORM)).all() == []
 
     @pytest.mark.parametrize(
         "urls",

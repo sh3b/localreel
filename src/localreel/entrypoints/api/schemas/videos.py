@@ -21,6 +21,9 @@ class SubmitURLRequest(BaseModel):
 
 class SubmitURLsRequest(BaseModel):
     urls: list[Link] = Field(min_length=1, max_length=MAX_LINKS_PER_BATCH)
+    # For every link: a new one is saved with them, one saved already gets
+    # them added.
+    tags: list[str] = []
 
 
 # As many as a batch of links.

@@ -24,7 +24,10 @@ const fromApi: QueueServer = {
 		return data;
 	},
 	async submit(urls, signal) {
-		const { data, error } = await api.POST('/api/videos/batch', { body: { urls }, signal });
+		const { data, error } = await api.POST('/api/videos/batch', {
+			body: { urls, tags: [] },
+			signal
+		});
 		if (error || !data) throw new Error('The server did not answer.');
 		return data;
 	},

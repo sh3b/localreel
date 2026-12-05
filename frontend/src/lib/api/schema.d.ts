@@ -226,6 +226,11 @@ export interface components {
 		SubmitURLsRequest: {
 			/** Urls */
 			urls: string[];
+			/**
+			 * Tags
+			 * @default []
+			 */
+			tags: string[];
 		};
 		/** TagCount */
 		TagCount: {

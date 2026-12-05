@@ -9,8 +9,9 @@ class AbstractVideoRepository(ABC):
     events to the bus and saves it when it commits."""
 
     @abstractmethod
-    def exists(self, *, source_key: str) -> bool:
-        """Whether a video that is not REMOVED has this source key."""
+    def id_by_source_key(self, source_key: str) -> UUID | None:
+        """The id of the video that is not REMOVED with this source key, or
+        None."""
         raise NotImplementedError
 
     @abstractmethod

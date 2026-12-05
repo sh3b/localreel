@@ -1,6 +1,6 @@
 from contextlib import suppress
 from typing import Annotated
-from uuid import UUID
+from uuid import UUID, uuid7
 
 from dependency_injector.wiring import Provide, inject
 from fastapi import APIRouter, Depends, Query, status
@@ -58,7 +58,7 @@ def submit_url(
 ) -> None:
     source_url = SourceURL.parse(body.url)
     with uow:
-        bus.handle(SubmitURL(source_url=source_url))
+        bus.handle(SubmitURL(video_id=uuid7(), source_url=source_url, tags=()))
 
 
 @router.post("/videos/batch")
@@ -69,7 +69,9 @@ def submit_urls(
     bus: Annotated[MessageBus, Depends(Provide[Container.message_bus])],
     view: Annotated[VideoView, Depends(Provide[Container.video_view])],
 ) -> list[SubmitResult]:
-    # 1. Parse: split the links into supported and unsupported.
+    # 1. Parse: split the links into supported and unsupported. A word that
+    # cannot be a tag is refused (422) before any link is saved.
+    Tag.parse_all(body.tags)
     sources: dict[str, SourceURL] = {}
     unsupported: dict[str, str] = {}
     for url in body.urls:
@@ -79,14 +81,20 @@ def submit_urls(
             unsupported[url] = str(exc)
 
     # 2. Save: one transaction per link, so one bad link never undoes the others.
-    # A link saved already (before, earlier in this request, or by a request
-    # racing this one) raises DuplicateVideo; the read reports it.
-    added: set[str] = set()
+    # A new link becomes a video with the id sent; one saved already (before,
+    # or earlier in this request) gets the tags. One saved by a request racing
+    # this one raises DuplicateVideo, and its tags here are lost (0015).
+    sent: set[UUID] = set()
     for source_url in sources.values():
+        video_id = uuid7()
+        sent.add(video_id)
         with suppress(DuplicateVideo):
             with uow:
-                bus.handle(SubmitURL(source_url=source_url))
-            added.add(source_url.key)
+                bus.handle(
+                    SubmitURL(
+                        video_id=video_id, source_url=source_url, tags=tuple(body.tags)
+                    )
+                )
 
     # 3. Read what each saved link is now.
     saved: dict[str, SavedLink] = view.saved_links(
@@ -103,11 +111,11 @@ def submit_urls(
             continue
         key = sources[url].key
         link = saved[key]
-        # Only the first link to a video this request saved is "added". A
-        # repeat of it in the same request reports the video's status, like
-        # any link saved before.
-        if key in added:
-            added.remove(key)
+        # Only the first link to a video this request saved is "added": its
+        # video has the id that link sent. A repeat of it in the same request
+        # reports the video's status, like any link saved before.
+        if link.id in sent:
+            sent.remove(link.id)
             result: SubmitOutcome = "added"
         else:
             result = OUTCOME_BY_STATUS[link.status]

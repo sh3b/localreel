@@ -48,7 +48,7 @@ class TestPostgresVideoRepository:
 
         assert repository.get(again.id, lock=False).status is VideoStatus.PENDING
 
-    def test_exists_ignores_a_removed_video(self, session: Session) -> None:
+    def test_id_by_source_key_ignores_a_removed_video(self, session: Session) -> None:
         repository = PostgresVideoRepository(session)
         video = VideoFactory.build(source_url="https://youtu.be/jNQXAC9IVRw")
         repository.add(video)
@@ -56,14 +56,17 @@ class TestPostgresVideoRepository:
         repository.save(video)
         session.flush()
 
-        assert not repository.exists(source_key="youtube:jNQXAC9IVRw")
+        assert repository.id_by_source_key("youtube:jNQXAC9IVRw") is None
 
-    def test_exists_finds_a_video_by_its_source_key(self, session: Session) -> None:
+    def test_id_by_source_key_finds_a_video_by_its_source_key(
+        self, session: Session
+    ) -> None:
         repository = PostgresVideoRepository(session)
-        repository.add(VideoFactory.build(source_url="https://youtu.be/jNQXAC9IVRw"))
+        video = VideoFactory.build(source_url="https://youtu.be/jNQXAC9IVRw")
+        repository.add(video)
 
-        assert repository.exists(source_key="youtube:jNQXAC9IVRw")
-        assert not repository.exists(source_key="youtube:aqz-KE-bpKQ")
+        assert repository.id_by_source_key("youtube:jNQXAC9IVRw") == video.id
+        assert repository.id_by_source_key("youtube:aqz-KE-bpKQ") is None
 
     def test_get_returns_the_stored_video(self, session: Session) -> None:
         repository = PostgresVideoRepository(session)

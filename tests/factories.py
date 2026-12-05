@@ -21,7 +21,7 @@ class VideoFactory(factory.Factory[Video]):
     def _build(cls, model_class: type[Video], *args: Any, **kwargs: Any) -> Video:
         # Through the domain's own constructor, so source and status are derived.
         return model_class.create(
-            id=kwargs["id"], source_url=SourceURL.parse(kwargs["source_url"])
+            id=kwargs["id"], source_url=SourceURL.parse(kwargs["source_url"]), tags=()
         )
 
 
