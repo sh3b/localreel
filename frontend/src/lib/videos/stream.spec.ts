@@ -59,11 +59,18 @@ function fakeServer(total: number) {
 	function add(n: number) {
 		all.unshift(card(n));
 	}
-	return { page, video, remove, add, requests };
+	function changeTags(): Promise<void> {
+		return Promise.resolve();
+	}
+	return { page, video, remove, changeTags, add, requests };
 }
 
 // For a test's own `page`: the server's other calls, doing nothing.
-const otherCalls = { video: () => Promise.resolve(null), remove: () => Promise.resolve() };
+const otherCalls = {
+	video: () => Promise.resolve(null),
+	remove: () => Promise.resolve(),
+	changeTags: () => Promise.resolve()
+};
 
 const JAWED: Uploader = {
 	source: 'YOUTUBE',
@@ -640,5 +647,38 @@ describe('VideoStream', () => {
 		await stream.go(10);
 
 		expect(stream.nearStart).toBe(false);
+	});
+
+	it('shows a tag change at once and keeps it once saved', async () => {
+		const server = fakeServer(3);
+		const stream = new VideoStream(server);
+		await stream.ensureLoaded();
+
+		const saving = stream.changeTags(id(1), ['pasta', 'cooking'], []);
+
+		expect(stream.items[1].tags).toEqual(['cooking', 'pasta']);
+		await saving;
+		expect(stream.items[1].tags).toEqual(['cooking', 'pasta']);
+		expect(stream.tagChangeFailed).toBe(false);
+	});
+
+	it('takes back only what a refused change did', async () => {
+		let refuse = false;
+		const server = fakeServer(3);
+		const stream = new VideoStream({
+			...server,
+			changeTags: () => (refuse ? Promise.reject(new Error('down')) : Promise.resolve())
+		});
+		await stream.ensureLoaded();
+		await stream.changeTags(id(1), ['cooking'], []);
+		refuse = true;
+
+		const refused = stream.changeTags(id(1), ['cooking', 'pasta'], []);
+		refuse = false;
+		await stream.changeTags(id(1), ['baking'], []);
+		await refused;
+
+		expect(stream.items[1].tags).toEqual(['baking', 'cooking']);
+		expect(stream.tagChangeFailed).toBe(true);
 	});
 });

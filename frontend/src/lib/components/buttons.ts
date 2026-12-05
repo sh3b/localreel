@@ -6,7 +6,8 @@ export const secondaryButton =
 	'inline-flex min-h-control items-center gap-2 border border-line-strong px-4 text-fg hover:border-accent hover:text-fg-strong disabled:cursor-not-allowed disabled:opacity-50';
 
 // Player controls, half see-through so they also sit over the video. Less
-// padding on phones, so the Feed's four fit on one row at 360 px with their
-// usual labels ("exit fullscreen" and "removing…" may wrap).
+// padding on phones, so four fit on one row at 360 px with their usual labels:
+// the Feed's on an iPhone, which has no fullscreen. Where fullscreen makes a
+// fifth, they take two rows.
 export const controlButton =
 	'min-h-control border border-line-strong bg-bg/60 px-2 text-fg md:px-3 hover:border-accent hover:text-fg-strong disabled:cursor-not-allowed disabled:opacity-50';

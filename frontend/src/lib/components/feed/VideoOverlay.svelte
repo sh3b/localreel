@@ -4,14 +4,22 @@
 	import type { VideoCard } from '#lib/api/client.ts';
 	import ExternalLink from '#lib/components/ExternalLink.svelte';
 	import UploaderName from '#lib/components/feed/UploaderName.svelte';
+	import VideoTags from '#lib/components/VideoTags.svelte';
 	import VideoTitle from '#lib/components/VideoTitle.svelte';
 	import { formatDuration, webPageUrl } from '#lib/videos/format.ts';
 
 	// The details drawn over the picture: on phones, and in fullscreen. On a
 	// wider page they sit beside the video instead (VideoDetails).
-	type Props = { video: VideoCard; class?: ClassValue; onfilter: () => void; children: Snippet };
+	// `editor`, while tagging, takes the place of the tags.
+	type Props = {
+		video: VideoCard;
+		class?: ClassValue;
+		onfilter: () => void;
+		editor?: Snippet<['media']>;
+		children: Snippet;
+	};
 
-	let { video, class: extra, onfilter, children }: Props = $props();
+	let { video, class: extra, onfilter, editor, children }: Props = $props();
 </script>
 
 <div
@@ -33,5 +41,10 @@
 			</ExternalLink>
 		{/if}
 	</p>
+	{#if editor}
+		<div class="pointer-events-auto">{@render editor('media')}</div>
+	{:else}
+		<VideoTags tags={video.tags} on="media" class="wrap-anywhere" />
+	{/if}
 	<div class="pointer-events-auto">{@render children()}</div>
 </div>
