@@ -1,13 +1,16 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import type { VideoCard, VideoSort } from '#lib/api/client.ts';
-	import { controlButton, primaryButton } from '#lib/components/buttons.ts';
+	import { primaryButton, secondaryButton, textButton } from '#lib/components/buttons.ts';
+	import Editor from '#lib/components/Editor.svelte';
 	import SortSwitch from '#lib/components/library/SortSwitch.svelte';
 	import TileContent from '#lib/components/library/TileContent.svelte';
 	import NoVideosInFilter from '#lib/components/NoVideosInFilter.svelte';
 	import RemoveVideoDialog from '#lib/components/RemoveVideoDialog.svelte';
+	import { bar, controlRow } from '#lib/components/rows.ts';
 	import StatePanel from '#lib/components/StatePanel.svelte';
 	import TagBox from '#lib/components/TagBox.svelte';
+	import TextChip from '#lib/components/TextChip.svelte';
 	import { isTyping } from '#lib/shell/keyboard.ts';
 	import { shell } from '#lib/shell/shell.svelte.ts';
 	import { TagList } from '#lib/tags/list.svelte.ts';
@@ -28,10 +31,14 @@
 	const tiles: HTMLElement[] = [];
 	// The video waiting for "remove" to be confirmed.
 	let confirming = $state<VideoCard | null>(null);
-	// The tag filter's box is open under the bar.
+	// The tag filter is open, over the bar.
 	let filtering = $state(false);
 	let filterBox = $state<ReturnType<typeof TagBox>>();
 	const tagList = new TagList();
+	// The untagged videos are offered while no tag is picked.
+	const offerUntagged = $derived(
+		stream.list.tags.length === 0 && !stream.list.untagged && tagList.untagged > 0
+	);
 
 	onMount(() => {
 		void openList().then(async () => {
@@ -205,91 +212,81 @@
 <svelte:window {onkeydown} />
 
 <div class="flex h-full flex-col">
-	<div
-		class="flex h-bar shrink-0 items-center gap-3 overflow-x-auto border-b border-line px-4 whitespace-nowrap"
-	>
-		<span class="text-accent" aria-hidden="true">&gt;</span>
-		{#if stream.list.uploader}
-			<span class="text-faint">by:</span>
-			<span class="flex min-w-0 items-center gap-1">
-				<span class="truncate text-accent">{uploaderOf(stream.uploaderName)}</span>
-				<button
-					type="button"
-					onclick={showEveryone}
-					aria-label="Show every uploader's videos"
-					title="Show every uploader's videos"
-					class="px-2 py-1 text-faint hover:text-fg"
-				>
-					×
-				</button>
-			</span>
-		{/if}
-		{#each stream.list.tags as tag (tag)}
-			<span class="flex items-center gap-1">
-				<span class="text-faint">tag:</span>
-				<span class="text-accent">{tag}</span>
-				<button
-					type="button"
-					onclick={() => unfilter(tag)}
-					aria-label="Stop filtering by #{tag}"
-					title="Stop filtering by #{tag}"
-					class="px-2 py-1 text-faint hover:text-fg"
-				>
-					×
-				</button>
-			</span>
-		{/each}
-		{#if stream.list.untagged}
-			<span class="flex items-center gap-1">
-				<span class="text-accent">untagged</span>
-				<button
-					type="button"
-					onclick={() => show({ ...stream.list, untagged: false })}
-					aria-label="Show the tagged videos too"
-					title="Show the tagged videos too"
-					class="px-2 py-1 text-faint hover:text-fg"
-				>
-					×
-				</button>
-			</span>
-		{/if}
-		<button
-			type="button"
-			onclick={openFilter}
-			aria-expanded={filtering}
-			class="py-1 text-faint hover:text-fg"
-		>
-			<kbd>/</kbd> filter
-		</button>
-		<span class="text-faint">sort:</span>
-		<SortSwitch value={stream.list.sort} onchange={changeOrder} />
-		{#if stream.removeFailed}
-			<p class="ml-auto truncate text-danger">The video could not be removed; try again.</p>
+	<!-- While filtering, the filter lies over the bar, with the tags it filters
+	     by inside its box. Over it, not in its place: opening and closing it
+	     never moves the videos, so a click on one lands where it was aimed. -->
+	<div class="relative shrink-0">
+		<div class={[bar, 'flex overflow-x-auto border-b whitespace-nowrap']}>
+			<span class="text-accent" aria-hidden="true">&gt;</span>
+			{#if stream.list.uploader}
+				<TextChip
+					label="by:"
+					value={uploaderOf(stream.uploaderName)}
+					removeLabel="Show every uploader's videos"
+					onremove={showEveryone}
+				/>
+			{/if}
+			{#each stream.list.tags as tag (tag)}
+				<TextChip
+					label="tag:"
+					value={tag}
+					removeLabel="Stop filtering by #{tag}"
+					onremove={() => unfilter(tag)}
+				/>
+			{/each}
+			{#if stream.list.untagged}
+				<TextChip
+					value="untagged"
+					removeLabel="Show the tagged videos too"
+					onremove={() => show({ ...stream.list, untagged: false })}
+				/>
+			{/if}
+			<button type="button" class={textButton} onclick={openFilter} aria-expanded={filtering}>
+				<kbd>/</kbd> filter
+			</button>
+			<span class="text-faint">sort:</span>
+			<SortSwitch value={stream.list.sort} onchange={changeOrder} />
+			{#if stream.removeFailed}
+				<p class="ml-auto truncate text-danger">The video could not be removed; try again.</p>
+			{/if}
+		</div>
+		{#if filtering}
+			<Editor
+				label="Filter by tag"
+				class={[controlRow, 'absolute inset-x-0 top-0 z-30 flex border-b bg-bg']}
+				onleave={() => (filtering = false)}
+			>
+				{#if stream.list.uploader}
+					<TextChip
+						label="by:"
+						value={uploaderOf(stream.uploaderName)}
+						removeLabel="Show every uploader's videos"
+						onremove={showEveryone}
+					/>
+				{/if}
+				{#if stream.list.untagged}
+					<TextChip
+						value="untagged"
+						removeLabel="Show the tagged videos too"
+						onremove={() => show({ ...stream.list, untagged: false })}
+					/>
+				{/if}
+				<TagBox
+					bind:this={filterBox}
+					label="Filter by tag"
+					chips={stream.list.tags.map((tag) => ({ tag, note: null }))}
+					chipsLabel="Filtered by"
+					suggest={(typed) => suggestFilter(typed, tagList.tags, stream.list.tags)}
+					taken={stream.list.tags}
+					create={false}
+					untagged={offerUntagged ? { count: tagList.untagged, onpick: showUntagged } : undefined}
+					ontake={filterBy}
+					onremove={unfilter}
+					onclose={() => (filtering = false)}
+				/>
+			</Editor>
 		{/if}
 	</div>
-
-	{#if filtering}
-		<div class="flex flex-col gap-2 border-b border-line p-3 md:max-w-md">
-			{#if stream.list.tags.length === 0 && !stream.list.untagged && tagList.untagged > 0}
-				<button type="button" class={[controlButton, 'self-start']} onclick={showUntagged}>
-					untagged ({tagList.untagged})
-				</button>
-			{/if}
-			<TagBox
-				bind:this={filterBox}
-				label="Filter by tag"
-				suggest={(typed) => suggestFilter(typed, tagList.tags, stream.list.tags)}
-				taken={stream.list.tags}
-				create={false}
-				ontake={filterBy}
-				onbackspace={() => {
-					const last = stream.list.tags.at(-1);
-					if (last) unfilter(last);
-				}}
-				onclose={() => (filtering = false)}
-			/>
-		</div>
-	{/if}
 
 	<div bind:this={scroller} class="min-h-0 flex-1 overflow-y-auto">
 		{#if stream.items.length === 0}
@@ -353,7 +350,7 @@
 			{:else if stream.loadFailed}
 				<p class="pb-6 text-center text-danger">
 					The next videos could not be loaded.
-					<button type="button" class={controlButton} onclick={() => stream.loadMore()}>
+					<button type="button" class={secondaryButton} onclick={() => stream.loadMore()}>
 						try again
 					</button>
 				</p>

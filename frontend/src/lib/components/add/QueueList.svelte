@@ -2,6 +2,7 @@
 	import { STATUS_LABEL } from '#lib/add/status.ts';
 	import type { QueueItem } from '#lib/api/client.ts';
 	import { secondaryButton } from '#lib/components/buttons.ts';
+	import { controlRow } from '#lib/components/rows.ts';
 
 	type Props = {
 		items: QueueItem[];
@@ -33,7 +34,7 @@
 		Nothing in progress. New links show up here while they download.
 	</p>
 {:else}
-	<div class="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
+	<div class={[controlRow, 'flex flex-wrap justify-between border-b']}>
 		<p class="text-faint">One video downloads at a time, oldest first.</p>
 		<!-- For when many failed at once, like while the network was down. -->
 		{#if failedCount > 1}

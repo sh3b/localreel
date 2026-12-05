@@ -1,5 +1,6 @@
 <script lang="ts">
 	import '../app.css';
+	import { bar } from '#lib/components/rows.ts';
 	import ThemeToggle from '#lib/components/ThemeToggle.svelte';
 	import { isTyping } from '#lib/shell/keyboard.ts';
 	import { isActive, NAV } from '#lib/shell/nav.ts';
@@ -28,9 +29,9 @@
 <svelte:window {onkeydown} />
 
 <div class="flex h-dvh flex-col bg-bg text-fg">
-	<header class="flex h-bar shrink-0 items-center gap-6 border-b border-line px-4">
+	<header class={[bar, 'flex border-b']}>
 		<a href={resolve('/')} class="text-ui font-bold text-accent">localreel</a>
-		<nav aria-label="Main" class="hidden h-full items-stretch gap-6 md:flex">
+		<nav aria-label="Main" class="ml-3 hidden h-full items-stretch gap-6 md:flex">
 			{#each NAV as item (item.href)}
 				{@const active = isActive(item.href, page.url.pathname)}
 				<a
@@ -55,16 +56,19 @@
 
 	{#if shell.hints.length > 0}
 		<footer
-			class="hidden h-9 shrink-0 items-center gap-6 border-t border-line px-4 text-faint md:keyboard:flex"
+			class={[bar, 'hidden border-t text-faint md:keyboard:flex']}
 			aria-label="Keyboard shortcuts"
 		>
-			{#each shell.hints as hint (hint.keys)}
-				<span><kbd class="font-ui font-bold text-fg">{hint.keys}</kbd> {hint.action}</span>
-			{/each}
+			<!-- Wider apart than the bar's items: each hint is two words. -->
+			<div class="flex gap-6">
+				{#each shell.hints as hint (hint.keys)}
+					<span><kbd class="font-ui font-bold text-fg">{hint.keys}</kbd> {hint.action}</span>
+				{/each}
+			</div>
 		</footer>
 	{/if}
 
-	<nav aria-label="Main" class="grid h-14 shrink-0 grid-cols-3 border-t border-line md:hidden">
+	<nav aria-label="Main" class="grid h-tabs shrink-0 grid-cols-3 border-t border-line md:hidden">
 		{#each NAV as item (item.href)}
 			{@const active = isActive(item.href, page.url.pathname)}
 			<a
