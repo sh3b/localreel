@@ -658,7 +658,7 @@ describe('VideoStream', () => {
 		const stream = new VideoStream(server);
 		await stream.ensureLoaded();
 
-		const saving = stream.changeTags(id(1), ['pasta', 'cooking'], []);
+		const saving = stream.changeTags([id(1)], ['pasta', 'cooking'], []);
 
 		expect(stream.items[1].tags).toEqual(['cooking', 'pasta']);
 		await saving;
@@ -674,16 +674,101 @@ describe('VideoStream', () => {
 			changeTags: () => (refuse ? Promise.reject(new Error('down')) : Promise.resolve())
 		});
 		await stream.ensureLoaded();
-		await stream.changeTags(id(1), ['cooking'], []);
+		await stream.changeTags([id(1)], ['cooking'], []);
 		refuse = true;
 
-		const refused = stream.changeTags(id(1), ['cooking', 'pasta'], []);
+		const refused = stream.changeTags([id(1)], ['cooking', 'pasta'], []);
 		refuse = false;
-		await stream.changeTags(id(1), ['baking'], []);
+		await stream.changeTags([id(1)], ['baking'], []);
 		await refused;
 
 		expect(stream.items[1].tags).toEqual(['baking', 'cooking']);
 		expect(stream.tagChangeFailed).toBe(true);
+	});
+
+	it('saves a change to many videos, as many at a time as the API takes', async () => {
+		const batches: number[] = [];
+		const server = fakeServer(250);
+		const stream = new VideoStream({
+			...server,
+			changeTags: (ids) => {
+				batches.push(ids.length);
+				return Promise.resolve();
+			}
+		});
+		await stream.ensureLoaded();
+		await stream.loadAll();
+
+		await stream.changeTags(
+			stream.items.map((video) => video.id),
+			['pasta'],
+			[]
+		);
+
+		expect(batches).toEqual([100, 100, 50]);
+		expect(stream.items.every((video) => video.tags.includes('pasta'))).toBe(true);
+	});
+
+	it('takes back the videos a failed batch and the ones after it did not save', async () => {
+		let calls = 0;
+		const server = fakeServer(250);
+		const stream = new VideoStream({
+			...server,
+			changeTags: () => (++calls === 2 ? Promise.reject(new Error('down')) : Promise.resolve())
+		});
+		await stream.ensureLoaded();
+		await stream.loadAll();
+
+		await stream.changeTags(
+			stream.items.map((video) => video.id),
+			['pasta'],
+			[]
+		);
+
+		expect(calls).toBe(2);
+		expect(stream.items[99].tags).toEqual(['pasta']);
+		expect(stream.items[100].tags).toEqual([]);
+		expect(stream.items[249].tags).toEqual([]);
+		expect(stream.tagChangeFailed).toBe(true);
+	});
+
+	it('loads the whole list, before and after where it was opened', async () => {
+		const stream = new VideoStream(fakeServer(60));
+		await stream.openAt(id(30), NEWEST);
+
+		const all = await stream.loadAll();
+
+		expect(all).toBe(true);
+		expect(stream.items.map((video) => video.id)).toEqual(
+			Array.from({ length: 60 }, (_, n) => id(n))
+		);
+		expect(stream.current?.id).toBe(id(30));
+	});
+
+	it('stops loading the whole list when a page fails', async () => {
+		const server = fakeServer(60);
+		// Only the next request fails: the list could load on a retry.
+		let failures = 0;
+		const stream = new VideoStream({
+			...server,
+			page: (request) => (failures-- > 0 ? Promise.reject(new Error('down')) : server.page(request))
+		});
+		await stream.ensureLoaded();
+		failures = 1;
+
+		expect(await stream.loadAll()).toBe(false);
+		expect(stream.items).toHaveLength(24);
+	});
+
+	it('stops loading the whole list when another list starts', async () => {
+		const stream = new VideoStream(fakeServer(60));
+		await stream.ensureLoaded();
+
+		const loading = stream.loadAll();
+		await stream.restart(OLDEST);
+
+		expect(await loading).toBe(false);
+		expect(stream.items).toHaveLength(24);
 	});
 
 	it('asks only for the videos carrying the tags of its list', async () => {

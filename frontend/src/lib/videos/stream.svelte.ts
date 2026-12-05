@@ -17,7 +17,12 @@ export type StreamServer = {
 	// One ready video, or null when it is not one (any longer).
 	video: (id: string, signal: AbortSignal) => Promise<VideoCard | null>;
 	remove: (id: string, signal: AbortSignal) => Promise<void>;
-	changeTags: (id: string, add: string[], remove: string[], signal: AbortSignal) => Promise<void>;
+	changeTags: (
+		ids: string[],
+		add: string[],
+		remove: string[],
+		signal: AbortSignal
+	) => Promise<void>;
 };
 
 const PAGE_SIZE = 24;
@@ -26,6 +31,8 @@ const PAGE_SIZE = 24;
 const VIDEO_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // How close to either end of the loaded list a move loads the next page.
 const NEAR = 3;
+// Must match MAX_VIDEOS_PER_TAG_CHANGE in the API (entrypoints/api/schemas/videos.py).
+const MAX_VIDEOS_PER_TAG_CHANGE = 100;
 
 const fromApi: StreamServer = {
 	async page(request, signal) {
@@ -55,9 +62,9 @@ const fromApi: StreamServer = {
 		// 404: someone removed it already, which is what was asked.
 		if (error && response.status !== 404) throw new Error('The server did not remove it.');
 	},
-	async changeTags(id, add, remove, signal) {
+	async changeTags(ids, add, remove, signal) {
 		const { error } = await api.POST('/api/videos/tags', {
-			body: { video_ids: [id], add, remove },
+			body: { video_ids: ids, add, remove },
 			signal
 		});
 		if (error) throw new Error('The server did not change the tags.');
@@ -65,8 +72,8 @@ const fromApi: StreamServer = {
 };
 
 // The ready videos of a list (`VideoList`: an order, and maybe an uploader or
-// tags), and the Feed's place in them. One shared instance, `stream`, so the Feed keeps its place
-// when it is left and opened again.
+// tags), and the Feed's place in them. One shared instance, `stream`, so the
+// Feed keeps its place when it is left and opened again.
 export class VideoStream {
 	items = $state<VideoCard[]>([]);
 	list = $state<VideoList>({ ...ALL_VIDEOS });
@@ -261,6 +268,17 @@ export class VideoStream {
 		}
 	}
 
+	// Loads every page of the list not loaded yet, both ways. True once the
+	// whole list is here; false if a page failed or another list started.
+	async loadAll(): Promise<boolean> {
+		const generation = this.#generation;
+		while (!(this.complete && this.fromStart)) {
+			await Promise.all([this.loadMore(), this.loadEarlier()]);
+			if (generation !== this.#generation || this.loadFailed || this.earlierFailed) return false;
+		}
+		return generation === this.#generation;
+	}
+
 	// Loads the page before the list and puts it in front, moving the
 	// position along so the same video stays shown.
 	loadEarlier(): Promise<void> {
@@ -311,27 +329,46 @@ export class VideoStream {
 		await this.go(this.position);
 	}
 
-	// Shows the change at once and saves it. If saving fails, only what this
-	// change did is taken back: a change made meanwhile stays.
-	async changeTags(id: string, add: string[], remove: string[]): Promise<void> {
-		const before = this.items.find((video) => video.id === id)?.tags ?? [];
-		const added = add.filter((tag) => !before.includes(tag));
-		const removed = remove.filter((tag) => before.includes(tag));
+	// Shows the change at once and saves it, as many videos at a time as the
+	// API takes. If saving fails, the videos not saved yet are taken back, and
+	// only what this change did to them: a change made meanwhile stays.
+	async changeTags(ids: string[], add: string[], remove: string[]): Promise<void> {
+		const shown = Object.fromEntries(this.items.map((video) => [video.id, video.tags]));
+		const changes = ids.map((id) => {
+			const before = shown[id] ?? [];
+			return {
+				id,
+				add: add.filter((tag) => !before.includes(tag)),
+				remove: remove.filter((tag) => before.includes(tag))
+			};
+		});
 		this.tagChangeFailed = false;
-		this.#retag(id, added, removed);
-		try {
-			await withTimeout((signal) => this.#server.changeTags(id, add, remove, signal));
-		} catch {
-			this.#retag(id, removed, added);
-			this.tagChangeFailed = true;
+		this.#retag(changes);
+		for (let start = 0; start < changes.length; start += MAX_VIDEOS_PER_TAG_CHANGE) {
+			const batch = ids.slice(start, start + MAX_VIDEOS_PER_TAG_CHANGE);
+			try {
+				await withTimeout((signal) => this.#server.changeTags(batch, add, remove, signal));
+			} catch {
+				const undo = changes.slice(start).map((change) => ({
+					id: change.id,
+					add: change.remove,
+					remove: change.add
+				}));
+				this.#retag(undo);
+				this.tagChangeFailed = true;
+				return;
+			}
 		}
 	}
 
-	#retag(id: string, add: string[], remove: string[]): void {
+	// Each video's change in one pass over the list, however many videos.
+	#retag(changes: Array<{ id: string; add: string[]; remove: string[] }>): void {
+		const byId = Object.fromEntries(changes.map((change) => [change.id, change]));
 		this.items = this.items.map((video) => {
-			if (video.id !== id) return video;
-			const tags = [...video.tags, ...add.filter((tag) => !video.tags.includes(tag))];
-			return { ...video, tags: tags.filter((tag) => !remove.includes(tag)).sort() };
+			const change = byId[video.id];
+			if (!change) return video;
+			const tags = [...video.tags, ...change.add.filter((tag) => !video.tags.includes(tag))];
+			return { ...video, tags: tags.filter((tag) => !change.remove.includes(tag)).sort() };
 		});
 	}
 

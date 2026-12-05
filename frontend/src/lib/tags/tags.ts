@@ -1,4 +1,4 @@
-import type { TagCount } from '#lib/api/client.ts';
+import type { TagCount, VideoCard } from '#lib/api/client.ts';
 
 // A tag as the server keeps it (Tag.parse in the domain): lowercase, without
 // a leading "#", letters of any alphabet with their marks, digits, "-" and
@@ -58,4 +58,15 @@ export function suggestFilter(typed: string, counts: TagCount[], picked: string[
 	return counts
 		.filter(({ name }) => !picked.includes(name) && looksAlike(word, name))
 		.map(({ name, count }) => ({ tag: name, note: String(count), fillsBox: false }));
+}
+
+// How many of the videos carry each of their tags, most carried first.
+export function countTags(videos: Array<Pick<VideoCard, 'tags'>>): TagCount[] {
+	const counts = new Map<string, number>();
+	for (const video of videos) {
+		for (const tag of video.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+	}
+	return [...counts]
+		.map(([name, count]) => ({ name, count }))
+		.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }

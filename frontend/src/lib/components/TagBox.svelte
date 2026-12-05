@@ -23,6 +23,9 @@
 		drop?: 'down' | 'up';
 		// Takes the focus when it shows (the Feed's editor, opened by a key).
 		autofocus?: boolean;
+		// Backspace in an empty box removes the last chip; off where one chip
+		// stands for many videos (the Library's tag bar).
+		backspaceRemoves?: boolean;
 		ontake: (tag: string) => void;
 		// A chip's ×, or backspace in an empty box for the last chip.
 		onremove: (tag: string) => void;
@@ -40,6 +43,7 @@
 		on = 'page',
 		drop = 'down',
 		autofocus = false,
+		backspaceRemoves = true,
 		ontake,
 		onremove,
 		onclose
@@ -144,7 +148,7 @@
 		} else if (event.key === 'Tab' && row?.kind === 'tag' && text !== row.tag) {
 			event.preventDefault();
 			text = row.tag;
-		} else if (event.key === 'Backspace' && text === '') {
+		} else if (event.key === 'Backspace' && text === '' && backspaceRemoves) {
 			const last = chips.at(-1);
 			if (last) onremove(last.tag);
 		} else if (event.key === 'Escape') {
