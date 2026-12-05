@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { VideoCard, VideoPage } from '#lib/api/client.ts';
-import { VideoStream, type PageRequest, type Uploader } from './stream.svelte.ts';
+import { VideoStream, type PageRequest, type Uploader, type VideoList } from './stream.svelte.ts';
 
 // A video's id is a UUID; the number is its last part.
 function id(n: number): string {
@@ -85,6 +85,9 @@ const renamed = {
 		Promise.resolve({ items: [{ ...card(1), uploader: 'Jawed Karim' }], next_cursor: null })
 };
 
+const NEWEST: VideoList = { sort: 'newest', uploader: null };
+const OLDEST: VideoList = { sort: 'oldest', uploader: null };
+
 describe('VideoStream', () => {
 	afterEach(() => {
 		vi.useRealTimers();
@@ -132,7 +135,7 @@ describe('VideoStream', () => {
 		await stream.ensureLoaded();
 		await stream.go(2);
 
-		await stream.restart('oldest', null);
+		await stream.restart(OLDEST);
 
 		expect(stream.position).toBe(0);
 		expect(server.requests.at(-1)).toMatchObject({ sort: 'oldest', after: null });
@@ -142,44 +145,44 @@ describe('VideoStream', () => {
 		const server = fakeServer(30);
 		const stream = new VideoStream(server);
 
-		await stream.restart('newest', JAWED);
+		await stream.restart({ ...NEWEST, uploader: JAWED });
 		await stream.go(25);
 		await stream.refresh();
 
-		expect(stream.uploader).toEqual(JAWED);
+		expect(stream.list.uploader).toEqual(JAWED);
 		expect(server.requests.map((request) => request.uploader)).toEqual([JAWED, JAWED, JAWED]);
 	});
 
 	it('opens the list shown by loading its first page again', async () => {
 		const server = fakeServer(3);
 		const stream = new VideoStream(server);
-		await stream.restart('oldest', JAWED);
+		await stream.restart({ ...OLDEST, uploader: JAWED });
 		server.add(9);
 
-		await stream.open('oldest', { ...JAWED, name: null });
+		await stream.open({ ...OLDEST, uploader: { ...JAWED, name: null } });
 
 		expect(stream.items[0].id).toBe(id(9));
-		expect(stream.uploader).toEqual(JAWED);
+		expect(stream.list.uploader).toEqual(JAWED);
 		expect(server.requests).toHaveLength(2);
 	});
 
 	it('opens another list from the top', async () => {
 		const server = fakeServer(30);
 		const stream = new VideoStream(server);
-		await stream.restart('newest', JAWED);
+		await stream.restart({ ...NEWEST, uploader: JAWED });
 		await stream.go(25);
 
-		await stream.open('newest', null);
+		await stream.open(NEWEST);
 
 		expect(stream.position).toBe(0);
-		expect(stream.uploader).toBeNull();
+		expect(stream.list.uploader).toBeNull();
 		expect(server.requests.at(-1)).toMatchObject({ uploader: null, after: null });
 	});
 
 	it('names the uploader by the name that was tapped', async () => {
 		const stream = new VideoStream(renamed);
 
-		await stream.restart('newest', JAWED);
+		await stream.restart({ ...NEWEST, uploader: JAWED });
 
 		expect(stream.uploaderName).toBe('jawed');
 	});
@@ -187,7 +190,7 @@ describe('VideoStream', () => {
 	it('names an uploader from an address by their first video', async () => {
 		const stream = new VideoStream(renamed);
 
-		await stream.restart('newest', { ...JAWED, name: null });
+		await stream.restart({ ...NEWEST, uploader: { ...JAWED, name: null } });
 
 		expect(stream.uploaderName).toBe('Jawed Karim');
 	});
@@ -195,7 +198,7 @@ describe('VideoStream', () => {
 	it('names no uploader while showing everyone', async () => {
 		const stream = new VideoStream(renamed);
 
-		await stream.restart('newest', null);
+		await stream.restart(NEWEST);
 
 		expect(stream.uploaderName).toBeNull();
 	});
@@ -280,14 +283,14 @@ describe('VideoStream', () => {
 			page: (request) => new Promise((resolve) => answers.push(() => resolve(all.page(request))))
 		});
 
-		const first = stream.restart('newest', null);
-		const second = stream.restart('oldest', null);
+		const first = stream.restart(NEWEST);
+		const second = stream.restart(OLDEST);
 		answers.forEach((answer) => answer());
 		await Promise.all([first, second]);
 
 		expect(all.requests.map((r) => r.sort)).toEqual(['newest', 'oldest']);
 		expect(stream.items).toHaveLength(3);
-		expect(stream.sort).toBe('oldest');
+		expect(stream.list.sort).toBe('oldest');
 		expect(stream.loading).toBe(false);
 		expect(stream.loadFailed).toBe(false);
 	});
@@ -440,7 +443,7 @@ describe('VideoStream', () => {
 		const server = fakeServer(60);
 		const stream = new VideoStream(server);
 
-		const opened = await stream.openAt(id(30), 'newest', null);
+		const opened = await stream.openAt(id(30), NEWEST);
 
 		expect(opened).toBe('shown');
 		expect(stream.current?.id).toBe(id(30));
@@ -455,7 +458,7 @@ describe('VideoStream', () => {
 	it('loads earlier videos when the feed nears the start, and stays on its video', async () => {
 		const server = fakeServer(60);
 		const stream = new VideoStream(server);
-		await stream.openAt(id(30), 'newest', null);
+		await stream.openAt(id(30), NEWEST);
 
 		await stream.go(1);
 
@@ -477,7 +480,7 @@ describe('VideoStream', () => {
 				return server.page(request);
 			}
 		});
-		await stream.openAt(id(10), 'newest', null);
+		await stream.openAt(id(10), NEWEST);
 		expect(stream.position).toBe(0);
 		expect(stream.earlierFailed).toBe(true);
 
@@ -502,7 +505,7 @@ describe('VideoStream', () => {
 				return new Promise((resolve) => answers.push(() => resolve(server.page(request))));
 			}
 		});
-		await stream.openAt(id(30), 'newest', null);
+		await stream.openAt(id(30), NEWEST);
 
 		// The reload from the top is asked first, the page before right after.
 		const refreshed = stream.refresh();
@@ -521,7 +524,7 @@ describe('VideoStream', () => {
 		const video = vi.fn(server.video);
 		const stream = new VideoStream({ ...server, video });
 
-		expect(await stream.openAt('queue', 'newest', null)).toBe('gone');
+		expect(await stream.openAt('queue', NEWEST)).toBe('gone');
 
 		expect(video).not.toHaveBeenCalled();
 		await vi.waitFor(() => expect(stream.current?.id).toBe(id(0)));
@@ -532,7 +535,7 @@ describe('VideoStream', () => {
 		const stream = new VideoStream(server);
 		await stream.ensureLoaded();
 
-		const opened = await stream.openAt(id(3), 'newest', null);
+		const opened = await stream.openAt(id(3), NEWEST);
 
 		expect(opened).toBe('shown');
 		expect(stream.current?.id).toBe(id(3));
@@ -544,9 +547,9 @@ describe('VideoStream', () => {
 		const stream = new VideoStream(server);
 		await stream.ensureLoaded();
 
-		await stream.openAt(id(3), 'oldest', null);
+		await stream.openAt(id(3), OLDEST);
 
-		expect(stream.sort).toBe('oldest');
+		expect(stream.list.sort).toBe('oldest');
 		expect(server.requests.at(-1)?.sort).toBe('oldest');
 	});
 
@@ -555,16 +558,16 @@ describe('VideoStream', () => {
 		const stream = new VideoStream(server);
 		await stream.ensureLoaded();
 
-		await stream.openAt(id(3), 'newest', JAWED);
+		await stream.openAt(id(3), { ...NEWEST, uploader: JAWED });
 
-		expect(stream.uploader).toEqual(JAWED);
+		expect(stream.list.uploader).toEqual(JAWED);
 		expect(server.requests.slice(1).map((request) => request.uploader)).toEqual([JAWED, JAWED]);
 	});
 
 	it('starts at the top when the video is gone', async () => {
 		const stream = new VideoStream(fakeServer(5));
 
-		const opened = await stream.openAt('019a0000-0000-7000-8000-000000000000', 'newest', null);
+		const opened = await stream.openAt('019a0000-0000-7000-8000-000000000000', NEWEST);
 
 		expect(opened).toBe('gone');
 		await vi.waitFor(() => expect(stream.current?.id).toBe(id(0)));
@@ -581,10 +584,10 @@ describe('VideoStream', () => {
 					? new Promise((resolve) => answers.push(() => resolve(server.page(request))))
 					: server.page(request)
 		});
-		const opened = stream.openAt(id(30), 'newest', null);
+		const opened = stream.openAt(id(30), NEWEST);
 		await vi.waitFor(() => expect(answers).toHaveLength(1));
 
-		await stream.restart('newest', null);
+		await stream.restart(NEWEST);
 		answers.shift()?.();
 		await opened;
 
@@ -594,7 +597,7 @@ describe('VideoStream', () => {
 
 	it('runs from the first video again once loaded from the top', async () => {
 		const stream = new VideoStream(fakeServer(60));
-		await stream.openAt(id(30), 'newest', null);
+		await stream.openAt(id(30), NEWEST);
 
 		await stream.refresh();
 
@@ -618,7 +621,7 @@ describe('VideoStream', () => {
 				return server.page(request);
 			}
 		});
-		await stream.openAt(id(30), 'newest', null);
+		await stream.openAt(id(30), NEWEST);
 		await stream.go(30);
 		failTop = true;
 		const earlier = stream.loadEarlier();
@@ -641,7 +644,7 @@ describe('VideoStream', () => {
 					? Promise.reject(new Error('The server did not answer.'))
 					: server.page(request)
 		});
-		await stream.openAt(id(30), 'newest', null);
+		await stream.openAt(id(30), NEWEST);
 		expect([stream.earlierFailed, stream.nearStart]).toEqual([true, true]);
 
 		await stream.go(10);

@@ -34,11 +34,11 @@ describe('listFrom', () => {
 
 describe('listParams', () => {
 	it('leaves out the defaults', () => {
-		expect(listParams('newest', null).toString()).toBe('');
+		expect(listParams({ sort: 'newest', uploader: null }).toString()).toBe('');
 	});
 
 	it('is read back as the same list', () => {
-		const params = listParams('oldest', { ...JAWED, name: 'jawed' });
+		const params = listParams({ sort: 'oldest', uploader: { ...JAWED, name: 'jawed' } });
 
 		expect(listFrom(params)).toEqual({ sort: 'oldest', uploader: JAWED });
 	});

@@ -99,7 +99,7 @@
 
 	// While one uploader's videos play, the top bar says whose.
 	$effect(() => {
-		shell.status = stream.uploader ? `by ${uploaderOf(stream.uploaderName)}` : '';
+		shell.status = stream.list.uploader ? `by ${uploaderOf(stream.uploaderName)}` : '';
 	});
 
 	// Without a video in the address, the Feed shows what it showed last.
@@ -108,9 +108,8 @@
 		const link = new URL(location.href).searchParams;
 		const id = link.get('v');
 		if (!id) return stream.ensureLoaded();
-		const { sort, uploader } = listFrom(link);
 		opening = true;
-		const opened = await stream.openAt(id, sort, uploader);
+		const opened = await stream.openAt(id, listFrom(link));
 		opening = false;
 		missing = opened === 'gone';
 		linkFailed = opened === 'failed';
@@ -119,7 +118,7 @@
 	// Retries what failed: the link, or the list from the top.
 	function tryAgain() {
 		if (linkFailed) void open();
-		else void stream.restart(stream.sort, stream.uploader);
+		else void stream.restart(stream.list);
 	}
 
 	// So a reload or a bookmark opens this video again. Replaced, not pushed, so
@@ -128,7 +127,7 @@
 	// one itself, hence only when the address differs.
 	$effect(() => {
 		if (!video || opening || missing || navigating.to) return;
-		const list = listParams(stream.sort, stream.uploader).toString();
+		const list = listParams(stream.list).toString();
 		const address = list ? resolve(`/?v=${video.id}&${list}`) : resolve(`/?v=${video.id}`);
 		if (location.pathname + location.search === address) return;
 		void goto(address, { shallow: true, replace: true });
@@ -165,7 +164,7 @@
 	// list loaded show up, without the Feed polling the server.
 	function startOver() {
 		finished = false;
-		void stream.restart(stream.sort, stream.uploader);
+		void stream.restart(stream.list);
 	}
 
 	// Opens the Library on the videos of this video's uploader.
@@ -176,12 +175,13 @@
 			uploader_id: video.uploader_id,
 			name: video.uploader
 		};
-		void stream.restart(stream.sort, uploader);
-		void goto(resolve(`/library?${listParams(stream.sort, uploader)}`));
+		const list = { ...stream.list, uploader };
+		void stream.restart(list);
+		void goto(resolve(`/library?${listParams(list)}`));
 	}
 
 	function showEveryone() {
-		void stream.restart(stream.sort, null);
+		void stream.restart({ ...stream.list, uploader: null });
 	}
 
 	function togglePlay() {
@@ -313,7 +313,7 @@
 				<button type="button" class={primaryButton} onclick={tryAgain}> try again </button>
 			{/snippet}
 		</StatePanel>
-	{:else if stream.complete && stream.uploader}
+	{:else if stream.complete && stream.list.uploader}
 		<NoVideosByUploader onshowall={showEveryone} />
 	{:else if stream.complete}
 		<StatePanel title="Nothing here yet. Paste a link and it will be kept on your own disk.">
