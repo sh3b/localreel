@@ -1,5 +1,5 @@
-import type { VideoSort, VideoSource } from '#lib/api/client.ts';
-import type { Uploader } from '#lib/videos/stream.svelte.ts';
+import type { VideoSource } from '#lib/api/client.ts';
+import type { VideoList } from '#lib/videos/stream.svelte.ts';
 
 // Checked here because the API refuses a site it doesn't know. An object, so
 // the build fails when the API gains a site missing here.
@@ -10,7 +10,7 @@ const SOURCES: Record<VideoSource, true> = {
 	INSTAGRAM: true
 };
 
-export function listFrom(link: URLSearchParams): { sort: VideoSort; uploader: Uploader | null } {
+export function listFrom(link: URLSearchParams): VideoList {
 	const sort = link.get('sort') === 'oldest' ? 'oldest' : 'newest';
 	const source = link.get('source');
 	const uploaderId = link.get('uploader_id');
@@ -18,7 +18,7 @@ export function listFrom(link: URLSearchParams): { sort: VideoSort; uploader: Up
 	return { sort, uploader: { source, uploader_id: uploaderId, name: null } };
 }
 
-export function listParams(sort: VideoSort, uploader: Uploader | null): URLSearchParams {
+export function listParams({ sort, uploader }: VideoList): URLSearchParams {
 	const params = new URLSearchParams();
 	if (sort !== 'newest') params.set('sort', sort);
 	if (uploader) {

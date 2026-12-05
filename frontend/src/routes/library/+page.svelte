@@ -44,8 +44,7 @@
 	// `location`, not `page.url`, which keeps the address the page opened with.
 	function openList(): Promise<void> {
 		if (!location.search) return stream.refresh();
-		const { sort, uploader } = listFrom(new URL(location.href).searchParams);
-		return stream.open(sort, uploader);
+		return stream.open(listFrom(new URL(location.href).searchParams));
 	}
 
 	// So a reload or a bookmark opens this list again. Replaced, not pushed, so
@@ -54,7 +53,7 @@
 	// Keep this below `onMount`, which reads the address first.
 	$effect(() => {
 		if (navigating.to) return;
-		const list = listParams(stream.sort, stream.uploader).toString();
+		const list = listParams(stream.list).toString();
 		const address = list ? resolve(`/library?${list}`) : resolve('/library');
 		if (location.pathname + location.search === address) return;
 		void goto(address, { shallow: true, replace: true });
@@ -65,14 +64,15 @@
 			{ keys: 'arrows', action: 'move' },
 			{ keys: 'enter', action: 'open in feed' },
 			{ keys: 's', action: 'change order' },
-			...(stream.uploader ? [{ keys: 'u', action: 'every uploader' }] : []),
+			...(stream.list.uploader ? [{ keys: 'u', action: 'every uploader' }] : []),
 			{ keys: 'x', action: 'remove' }
 		];
 	});
 
 	$effect(() => {
 		const count = stream.items.length;
-		shell.status = count > 0 ? `${count}${stream.complete ? '' : '+'} videos ${stream.sort}` : '';
+		shell.status =
+			count > 0 ? `${count}${stream.complete ? '' : '+'} videos ${stream.list.sort}` : '';
 	});
 
 	// `root` is the scrolling box: measured from the window, the margin would
@@ -98,12 +98,12 @@
 
 	function changeOrder(sort: VideoSort) {
 		focused = 0;
-		void stream.restart(sort, stream.uploader);
+		void stream.restart({ ...stream.list, sort });
 	}
 
 	function showEveryone() {
 		focused = 0;
-		void stream.restart(stream.sort, null);
+		void stream.restart({ ...stream.list, uploader: null });
 	}
 
 	async function removeConfirmed(id: string) {
@@ -126,10 +126,10 @@
 		if (isTyping(event) || event.metaKey || event.ctrlKey || event.altKey) return;
 		if (event.key === 's') {
 			event.preventDefault();
-			changeOrder(stream.sort === 'newest' ? 'oldest' : 'newest');
+			changeOrder(stream.list.sort === 'newest' ? 'oldest' : 'newest');
 			return;
 		}
-		if (event.key === 'u' && stream.uploader) {
+		if (event.key === 'u' && stream.list.uploader) {
 			event.preventDefault();
 			showEveryone();
 			return;
@@ -163,7 +163,7 @@
 <div class="flex h-full flex-col">
 	<div class="flex h-bar shrink-0 items-center gap-3 border-b border-line px-4">
 		<span class="text-accent" aria-hidden="true">&gt;</span>
-		{#if stream.uploader}
+		{#if stream.list.uploader}
 			<span class="text-faint">by:</span>
 			<span class="flex min-w-0 items-center gap-1">
 				<span class="truncate text-accent">{uploaderOf(stream.uploaderName)}</span>
@@ -179,7 +179,7 @@
 			</span>
 		{/if}
 		<span class="text-faint">sort:</span>
-		<SortSwitch value={stream.sort} onchange={changeOrder} />
+		<SortSwitch value={stream.list.sort} onchange={changeOrder} />
 		{#if stream.removeFailed}
 			<p class="ml-auto truncate text-danger">The video could not be removed; try again.</p>
 		{/if}
@@ -191,16 +191,12 @@
 				<StatePanel title="The library could not be loaded.">
 					The server did not answer. Check that it is running.
 					{#snippet actions()}
-						<button
-							type="button"
-							class={primaryButton}
-							onclick={() => stream.restart(stream.sort, stream.uploader)}
-						>
+						<button type="button" class={primaryButton} onclick={() => stream.restart(stream.list)}>
 							try again
 						</button>
 					{/snippet}
 				</StatePanel>
-			{:else if stream.complete && stream.uploader}
+			{:else if stream.complete && stream.list.uploader}
 				<NoVideosByUploader onshowall={showEveryone} />
 			{:else if stream.complete}
 				<StatePanel title="Your library is empty.">
