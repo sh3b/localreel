@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { looksAlike, suggestFilter, suggestTags, tagOf } from './tags.ts';
+import { countTags, looksAlike, suggestFilter, suggestTags, tagOf } from './tags.ts';
 
 describe('tagOf', () => {
 	it('is the tag the server would keep', () => {
@@ -81,6 +81,17 @@ describe('suggestFilter', () => {
 
 		expect(suggestFilter('pa', counts, ['pastry'])).toEqual([
 			{ tag: 'pasta', note: '8', fillsBox: false }
+		]);
+	});
+});
+
+describe('countTags', () => {
+	it('counts the videos carrying each tag, most carried first', () => {
+		const videos = [{ tags: ['pasta', 'cooking'] }, { tags: ['cooking'] }, { tags: [] }];
+
+		expect(countTags(videos)).toEqual([
+			{ name: 'cooking', count: 2 },
+			{ name: 'pasta', count: 1 }
 		]);
 	});
 });

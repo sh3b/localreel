@@ -366,8 +366,8 @@
 			failed={stream.tagChangeFailed}
 			{on}
 			drop={on === 'media' || layout === 'landscape' ? 'up' : 'down'}
-			onadd={(tag) => void stream.changeTags(video.id, [tag], [])}
-			onremove={(tag) => void stream.changeTags(video.id, [], [tag])}
+			onadd={(tag) => void stream.changeTags([video.id], [tag], [])}
+			onremove={(tag) => void stream.changeTags([video.id], [], [tag])}
 			onclose={() => (tagging = false)}
 		/>
 	{/snippet}

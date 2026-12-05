@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import type { VideoCard, VideoSort } from '#lib/api/client.ts';
 	import { primaryButton, secondaryButton, textButton } from '#lib/components/buttons.ts';
 	import Editor from '#lib/components/Editor.svelte';
 	import SortSwitch from '#lib/components/library/SortSwitch.svelte';
+	import TagBar from '#lib/components/library/TagBar.svelte';
 	import TileContent from '#lib/components/library/TileContent.svelte';
 	import NoVideosInFilter from '#lib/components/NoVideosInFilter.svelte';
 	import RemoveVideoDialog from '#lib/components/RemoveVideoDialog.svelte';
@@ -39,6 +41,16 @@
 	const offerUntagged = $derived(
 		stream.list.tags.length === 0 && !stream.list.untagged && tagList.untagged > 0
 	);
+	// Videos picked to be tagged together, by id, with the bar to tag them.
+	let selecting = $state(false);
+	const selected = new SvelteSet<string>();
+	const selectedVideos = $derived(stream.items.filter((video) => selected.has(video.id)));
+	let selectingAll = $state(false);
+	let allFailed = $state(false);
+	// The bar's own last change, not one made in the Feed.
+	let changeFailed = $state(false);
+	let tagBar = $state<ReturnType<typeof TagBar>>();
+	const yours = new TagList();
 
 	onMount(() => {
 		void openList().then(async () => {
@@ -77,7 +89,15 @@
 	$effect(() => {
 		shell.hints = [
 			{ keys: 'arrows', action: 'move' },
-			{ keys: 'enter', action: 'open in feed' },
+			{ keys: 'enter', action: selecting ? 'select' : 'open in feed' },
+			{ keys: 'space', action: 'select' },
+			{ keys: 'a', action: 'select all' },
+			...(selecting
+				? [
+						{ keys: 't', action: 'tag them' },
+						{ keys: 'esc', action: 'stop selecting' }
+					]
+				: []),
 			{ keys: 's', action: 'change order' },
 			{ keys: '/', action: 'filter by tag' },
 			...(stream.list.uploader ? [{ keys: 'u', action: 'every uploader' }] : []),
@@ -118,9 +138,11 @@
 		void goto(resolve('/'));
 	}
 
-	// Every change of order or filter starts at the first tile.
+	// Every change of order or filter starts at the first tile, with nothing
+	// selected: the selected videos may no longer be in the list.
 	function show(list: VideoList) {
 		focused = 0;
+		stopSelecting();
 		void stream.restart(list);
 	}
 
@@ -149,6 +171,49 @@
 		filtering = true;
 		await tick();
 		filterBox?.focus();
+	}
+
+	// Your tags are loaded each time, so a tag made meanwhile is suggested.
+	function startSelecting() {
+		selecting = true;
+		void yours.load(null);
+	}
+
+	function stopSelecting() {
+		selecting = false;
+		allFailed = false;
+		changeFailed = false;
+		selected.clear();
+	}
+
+	function toggle(id: string) {
+		if (!selecting) startSelecting();
+		if (selected.has(id)) selected.delete(id);
+		else selected.add(id);
+	}
+
+	// Every video of the list, also the ones not scrolled to yet.
+	async function selectAll() {
+		if (!selecting) startSelecting();
+		selectingAll = true;
+		allFailed = false;
+		const loaded = await stream.loadAll();
+		selectingAll = false;
+		// Stopped meanwhile, or another list is shown.
+		if (!selecting) return;
+		if (!loaded) {
+			allFailed = true;
+			return;
+		}
+		for (const video of stream.items) selected.add(video.id);
+	}
+
+	async function changeTags(add: string[], remove: string[]) {
+		const ids = selectedVideos.map((video) => video.id);
+		await stream.changeTags(ids, add, remove);
+		changeFailed = stream.tagChangeFailed;
+		void tagList.load($state.snapshot(stream.list));
+		void yours.load(null);
 	}
 
 	async function removeConfirmed(id: string) {
@@ -185,6 +250,21 @@
 			void openFilter();
 			return;
 		}
+		if (event.key === 'a') {
+			event.preventDefault();
+			void selectAll();
+			return;
+		}
+		if (event.key === 't' && selectedVideos.length > 0) {
+			event.preventDefault();
+			tagBar?.focus();
+			return;
+		}
+		if (event.key === 'Escape' && selecting) {
+			event.preventDefault();
+			stopSelecting();
+			return;
+		}
 		if (!grid?.contains(document.activeElement)) {
 			// The first arrow press moves into the grid.
 			if (event.key.startsWith('Arrow') && stream.items.length > 0) {
@@ -196,6 +276,13 @@
 		if (event.key === 'x') {
 			event.preventDefault();
 			confirming = stream.items[focused] ?? null;
+			return;
+		}
+		// Not the button's own space, which would open the video.
+		if (event.key === ' ') {
+			event.preventDefault();
+			const video = stream.items[focused];
+			if (video) toggle(video.id);
 			return;
 		}
 		const cols = columns();
@@ -243,6 +330,14 @@
 			{/if}
 			<button type="button" class={textButton} onclick={openFilter} aria-expanded={filtering}>
 				<kbd>/</kbd> filter
+			</button>
+			<button
+				type="button"
+				class={textButton}
+				onclick={() => (selecting ? stopSelecting() : startSelecting())}
+				aria-pressed={selecting}
+			>
+				select
 			</button>
 			<span class="text-faint">sort:</span>
 			<SortSwitch value={stream.list.sort} onchange={changeOrder} />
@@ -323,12 +418,19 @@
 							bind:this={tiles[index]}
 							type="button"
 							tabindex={index === focused ? 0 : -1}
-							onclick={() => open(index)}
+							onclick={() => (selecting ? toggle(video.id) : open(index))}
 							onfocus={() => (focused = index)}
-							aria-label="Play {titleOf(video.title)} in the feed"
-							class="block w-full outline-offset-2"
+							aria-label={selecting
+								? `Select ${titleOf(video.title)}`
+								: `Play ${titleOf(video.title)} in the feed`}
+							aria-pressed={selecting ? selected.has(video.id) : undefined}
+							class="relative block w-full outline-offset-2"
 						>
 							<TileContent {video} />
+							<!-- A border, not an outline: the outline shows the focus. -->
+							{#if selected.has(video.id)}
+								<span class="absolute inset-0 border-4 border-accent" aria-hidden="true"></span>
+							{/if}
 						</button>
 						<!-- Out of the tab order: the grid is one stop, and x removes the focused tile. -->
 						<button
@@ -357,6 +459,23 @@
 			{/if}
 		{/if}
 	</div>
+
+	{#if selecting}
+		<TagBar
+			bind:this={tagBar}
+			videos={selectedVideos}
+			yours={yours.tags.map((tag) => tag.name)}
+			yoursFailed={yours.loadFailed}
+			failed={changeFailed}
+			{selectingAll}
+			{allFailed}
+			onselectall={selectAll}
+			onadd={(tag) => changeTags([tag], [])}
+			onremove={(tag) => changeTags([], [tag])}
+			onleave={() => tiles[focused]?.focus()}
+			ondone={stopSelecting}
+		/>
+	{/if}
 </div>
 
 {#if confirming}
