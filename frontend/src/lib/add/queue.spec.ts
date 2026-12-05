@@ -197,14 +197,14 @@ describe('AddQueue', () => {
 		vi.useFakeTimers();
 		const queue = new AddQueue(
 			server({
-				submit: (_urls, signal) => neverAnswered(signal),
+				submit: (_urls, _tags, signal) => neverAnswered(signal),
 				retry: (_id, signal) => neverAnswered(signal),
 				retryAll: (signal) => neverAnswered(signal),
 				remove: (_id, signal) => neverAnswered(signal)
 			})
 		);
 
-		const sent = queue.send(['https://youtu.be/a']);
+		const sent = queue.send(['https://youtu.be/a'], []);
 		void queue.retry('a');
 		void queue.retryAll();
 		void queue.remove('b');
@@ -257,7 +257,7 @@ describe('AddQueue', () => {
 	it('shows a failed send instead of staying busy when the server cannot be reached', async () => {
 		const queue = new AddQueue(server({ submit: noNetwork }));
 
-		const results = await queue.send(['https://youtu.be/a']);
+		const results = await queue.send(['https://youtu.be/a'], []);
 
 		expect(results).toBeNull();
 		expect(queue.sendFailed).toBe(true);
@@ -278,11 +278,20 @@ describe('AddQueue', () => {
 			})
 		);
 
-		const results = await queue.send(['https://youtu.be/a']);
+		const results = await queue.send(['https://youtu.be/a'], []);
 		await Promise.resolve();
 
 		expect(results).toEqual([result]);
 		expect(queue.items.map((i) => i.id)).toEqual(['a']);
+	});
+
+	it('sends the tags with the links', async () => {
+		const submit = vi.fn(() => Promise.resolve([]));
+		const queue = new AddQueue(server({ submit }));
+
+		await queue.send(['https://youtu.be/a'], ['cooking']);
+
+		expect(submit).toHaveBeenCalledWith(['https://youtu.be/a'], ['cooking'], expect.anything());
 	});
 
 	it('stops showing a retry as busy even when the server cannot be reached', async () => {

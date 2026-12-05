@@ -7,15 +7,25 @@
 	import { primaryButton } from '#lib/components/buttons.ts';
 	import { fieldLook } from '#lib/components/fields.ts';
 	import { bar } from '#lib/components/rows.ts';
+	import TagBox from '#lib/components/TagBox.svelte';
+	import VideoTags from '#lib/components/VideoTags.svelte';
 	import { isTyping } from '#lib/shell/keyboard.ts';
 	import { shell } from '#lib/shell/shell.svelte.ts';
+	import { TagList } from '#lib/tags/list.svelte.ts';
+	import { suggestTags } from '#lib/tags/tags.ts';
 
 	const queue = new AddQueue();
 
 	let pasted = $state('');
+	// For every link sent; cleared with the links, so the next paste starts bare.
+	let tags = $state<string[]>([]);
 	let results = $state<SubmitResult[] | null>(null);
+	// The tags the results were sent with.
+	let sentTags = $state<string[]>([]);
+	const yours = new TagList();
 	let skipped = $state(0);
 	let textarea = $state<HTMLTextAreaElement>();
+	let tagBox = $state<ReturnType<typeof TagBox>>();
 
 	const lines = $derived(checkLines(pasted));
 	const toSend = $derived(linksToSend(lines));
@@ -41,6 +51,7 @@
 			{ keys: 'n', action: 'add more after sending' }
 		];
 		textarea?.focus();
+		void yours.load(null);
 		const stop = queue.watch();
 		return () => {
 			stop();
@@ -50,14 +61,19 @@
 
 	async function send() {
 		if (toSend.length === 0 || queue.sending) return;
+		tagBox?.takeTyped();
 		// The box stays editable while sending, so count from what was sent.
 		const links = toSend;
 		const notSent = lines.length - links.length;
-		const sent = await queue.send(links);
+		const sent = await queue.send(links, tags);
 		if (!sent) return;
 		skipped = notSent;
 		results = sent;
+		sentTags = tags;
 		pasted = '';
+		tags = [];
+		// A tag made with these links is suggested next time.
+		void yours.load(null);
 	}
 
 	function addMore() {
@@ -88,6 +104,9 @@
 					{results.length}
 					{results.length === 1 ? 'link' : 'links'} sent
 				</h1>
+				{#if sentTags.length > 0}
+					<p class="text-faint">Tagged <VideoTags tags={sentTags} /></p>
+				{/if}
 				<ul class="border-t border-line">
 					{#each results as result (result.url)}
 						<li class="flex flex-col gap-0.5 border-b border-line py-2.5">
@@ -148,6 +167,36 @@
 						{/each}
 					</ol>
 				{/if}
+
+				<!-- Its suggestions float up, over the links: below, they would cover
+				     the button. ctrl+enter sends from here too. -->
+				<div class="flex flex-col gap-1.5">
+					<p class="text-faint">Tags for every link, if you want them</p>
+					{#if yours.loadFailed}
+						<p class="text-faint">Your tags could not be loaded, so none are suggested.</p>
+					{/if}
+					<div class="flex">
+						<TagBox
+							bind:this={tagBox}
+							label="Tags for every link"
+							chips={tags.map((tag) => ({ tag, note: null }))}
+							chipsLabel="Tags for every link"
+							suggest={(typed) =>
+								suggestTags(
+									typed,
+									yours.tags.map((tag) => tag.name),
+									[],
+									tags
+								)}
+							taken={tags}
+							create
+							drop="up"
+							ontake={(tag) => (tags = [...tags, tag].sort())}
+							onremove={(tag) => (tags = tags.filter((other) => other !== tag))}
+							onclose={() => textarea?.focus()}
+						/>
+					</div>
+				</div>
 
 				{#if queue.sendFailed}
 					<p class="text-danger">

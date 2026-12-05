@@ -124,6 +124,14 @@
 		input?.focus();
 	}
 
+	// For a send or a `done` while a tag is still typed, not yet taken: takes
+	// it, as a field's text goes with a form.
+	export function takeTyped() {
+		if (!create || typed === null || taken.includes(typed)) return;
+		ontake(typed);
+		text = '';
+	}
+
 	// A row that fills the box is picked like typed text, so the suggestions
 	// that come before it show; picked again from the box, it is taken.
 	function pick(row: Row) {
@@ -144,7 +152,8 @@
 			event.preventDefault();
 			const step = event.key === 'ArrowDown' ? 1 : -1;
 			highlighted = Math.max(0, Math.min(rows.length - 1, active + step));
-		} else if (event.key === 'Enter') {
+		} else if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey) {
+			// Not with ctrl or cmd: that enter is the page's (the Add page sends).
 			event.preventDefault();
 			if (row) pick(row);
 		} else if (event.key === 'Tab' && row?.kind === 'tag' && text !== row.tag) {
@@ -175,8 +184,10 @@
 						{#if chip.note}
 							<span class={['ml-1.5', LOOK[on].note]}>{chip.note}</span>
 						{/if}
+						<!-- The mousedown keeps the cursor in the box, as for the rows. -->
 						<button
 							type="button"
+							onmousedown={(event) => event.preventDefault()}
 							onclick={() => onremove(chip.tag)}
 							aria-label="Remove #{chip.tag}"
 							class={['min-h-8 px-2', LOOK[on].remove]}

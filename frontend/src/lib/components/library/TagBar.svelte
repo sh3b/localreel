@@ -50,6 +50,12 @@
 	export function focus() {
 		box?.focus();
 	}
+
+	// A tag still typed is taken first, as in the Feed's editor.
+	function done() {
+		box?.takeTyped();
+		ondone();
+	}
 </script>
 
 <Editor label="Tag the selected videos" class="shrink-0 border-t border-line">
@@ -101,7 +107,7 @@
 			<kbd class="text-faint">a</kbd>
 			{selectingAll ? 'selecting all…' : 'select all'}
 		</button>
-		<button type="button" class={[secondaryButton, 'col-start-4 md:row-start-1']} onclick={ondone}>
+		<button type="button" class={[secondaryButton, 'col-start-4 md:row-start-1']} onclick={done}>
 			<kbd class="text-faint">esc</kbd>
 			done
 		</button>
