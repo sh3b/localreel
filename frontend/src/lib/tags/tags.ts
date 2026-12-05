@@ -10,7 +10,9 @@ const TAG = /^[\p{L}\p{M}\p{N}_-]{1,40}$/u;
 const SAME_BEGINNING = 5;
 
 // `note` is shown beside the tag: where it comes from, or how many videos.
-export type Suggestion = { tag: string; note: string | null };
+// Picking a suggestion that `fillsBox` (a site tag) puts it in the box first,
+// where your look-alike tags come before it (0015).
+export type Suggestion = { tag: string; note: string | null; fillsBox: boolean };
 
 export function tagOf(text: string): string | null {
 	const tag = text.trim().replace(/^#/, '').toLowerCase();
@@ -23,7 +25,8 @@ export function looksAlike(a: string, b: string): boolean {
 }
 
 // Your tags that look like what was typed, most used first, then the site's,
-// each once and none already taken; the exact one first.
+// each once and none already taken. Your tag typed exactly comes first; a
+// site tag never does.
 export function suggestTags(
 	typed: string,
 	yours: string[],
@@ -31,20 +34,20 @@ export function suggestTags(
 	taken: string[]
 ): Suggestion[] {
 	const word = typed.trim().replace(/^#/, '').toLowerCase();
-	const seen = new Set(taken);
+	const shown = new Set(taken);
 	const suggestions: Suggestion[] = [];
-	for (const [tags, note] of [
-		[yours, null],
-		[site, 'source']
-	] as const) {
-		for (const tag of tags) {
-			if (seen.has(tag) || !looksAlike(word, tag)) continue;
-			seen.add(tag);
-			suggestions.push({ tag, note });
-		}
+	for (const tag of yours) {
+		if (shown.has(tag) || !looksAlike(word, tag)) continue;
+		shown.add(tag);
+		const suggestion = { tag, note: null, fillsBox: false };
+		if (tag === word) suggestions.unshift(suggestion);
+		else suggestions.push(suggestion);
 	}
-	const exact = suggestions.findIndex((suggestion) => suggestion.tag === word);
-	if (exact > 0) suggestions.unshift(...suggestions.splice(exact, 1));
+	for (const tag of site) {
+		if (shown.has(tag) || !looksAlike(word, tag)) continue;
+		shown.add(tag);
+		suggestions.push({ tag, note: 'source', fillsBox: true });
+	}
 	return suggestions;
 }
 
@@ -54,5 +57,5 @@ export function suggestFilter(typed: string, counts: TagCount[], picked: string[
 	const word = typed.trim().replace(/^#/, '').toLowerCase();
 	return counts
 		.filter(({ name }) => !picked.includes(name) && looksAlike(word, name))
-		.map(({ name, count }) => ({ tag: name, note: String(count) }));
+		.map(({ name, count }) => ({ tag: name, note: String(count), fillsBox: false }));
 }

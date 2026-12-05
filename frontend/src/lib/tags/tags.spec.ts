@@ -37,9 +37,9 @@ describe('suggestTags', () => {
 		const suggestions = suggestTags('pa', ['pastry', 'cooking', 'pasta'], ['pasta', 'pan'], []);
 
 		expect(suggestions).toEqual([
-			{ tag: 'pastry', note: null },
-			{ tag: 'pasta', note: null },
-			{ tag: 'pan', note: 'source' }
+			{ tag: 'pastry', note: null, fillsBox: false },
+			{ tag: 'pasta', note: null, fillsBox: false },
+			{ tag: 'pan', note: 'source', fillsBox: true }
 		]);
 	});
 
@@ -47,6 +47,12 @@ describe('suggestTags', () => {
 		const tags = suggestTags('#Pasta', ['pasta-sauce', 'pasta'], [], []).map((s) => s.tag);
 
 		expect(tags).toEqual(['pasta', 'pasta-sauce']);
+	});
+
+	it('keeps your look-alike tag before the site tag typed exactly', () => {
+		const tags = suggestTags('recipes', ['recipe'], ['recipes'], []).map((s) => s.tag);
+
+		expect(tags).toEqual(['recipe', 'recipes']);
 	});
 
 	it('leaves out the tags already taken', () => {
@@ -73,6 +79,8 @@ describe('suggestFilter', () => {
 			{ name: 'pastry', count: 2 }
 		];
 
-		expect(suggestFilter('pa', counts, ['pastry'])).toEqual([{ tag: 'pasta', note: '8' }]);
+		expect(suggestFilter('pa', counts, ['pastry'])).toEqual([
+			{ tag: 'pasta', note: '8', fillsBox: false }
+		]);
 	});
 });

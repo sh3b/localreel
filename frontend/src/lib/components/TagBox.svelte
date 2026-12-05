@@ -73,8 +73,10 @@
 			!suggestions.some((suggestion) => suggestion.tag === typed)
 	);
 	const rows = $derived([
-		...suggestions.map(({ tag, note }) => ({ tag, note, isNew: false })),
-		...(offerNew && typed !== null ? [{ tag: typed, note: null, isNew: true }] : [])
+		...suggestions.map((suggestion) => ({ ...suggestion, isNew: false })),
+		...(offerNew && typed !== null
+			? [{ tag: typed, note: null, fillsBox: false, isNew: true }]
+			: [])
 	]);
 	const active = $derived(Math.min(highlighted, rows.length - 1));
 	const invalid = $derived(text.trim() !== '' && typed === null);
@@ -96,9 +98,15 @@
 		input?.focus();
 	}
 
-	function take(tag: string) {
-		ontake(tag);
-		text = '';
+	// A row that fills the box is picked like typed text, so the suggestions
+	// that come before it show; picked again from the box, it is taken.
+	function pick(row: (typeof rows)[number]) {
+		if (row.fillsBox && text !== row.tag) {
+			text = row.tag;
+		} else {
+			ontake(row.tag);
+			text = '';
+		}
 		highlighted = 0;
 		input?.focus();
 	}
@@ -111,7 +119,7 @@
 			highlighted = Math.max(0, Math.min(rows.length - 1, active + step));
 		} else if (event.key === 'Enter') {
 			event.preventDefault();
-			if (row) take(row.tag);
+			if (row) pick(row);
 		} else if (event.key === 'Tab' && row && !row.isNew && text !== row.tag) {
 			event.preventDefault();
 			text = row.tag;
@@ -167,7 +175,7 @@
 						type="button"
 						tabindex="-1"
 						onmousedown={(event) => event.preventDefault()}
-						onclick={() => take(row.tag)}
+						onclick={() => pick(row)}
 						class={[
 							'flex w-full items-baseline gap-2 px-3 py-2 text-left',
 							index === active ? LOOK[on].active : LOOK[on].row
