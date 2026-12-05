@@ -1,7 +1,7 @@
 from uuid import UUID
 
 from psycopg.errors import UniqueViolation
-from sqlalchemy import delete, exists, select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -17,17 +17,13 @@ class PostgresVideoRepository(AbstractVideoRepository):
         self._session = session
         self.seen: dict[UUID, Video] = {}
 
-    def exists(self, *, source_key: str) -> bool:
-        return bool(
-            self._session.scalar(
-                select(
-                    exists().where(
-                        VideoORM.source_key == source_key,
-                        VideoORM.status != VideoStatus.REMOVED,
-                    )
-                )
+    def id_by_source_key(self, source_key: str) -> UUID | None:
+        return self._session.scalars(
+            select(VideoORM.id).where(
+                VideoORM.source_key == source_key,
+                VideoORM.status != VideoStatus.REMOVED,
             )
-        )
+        ).one_or_none()
 
     def add(self, video: Video) -> None:
         self._session.add(self._to_orm(video))

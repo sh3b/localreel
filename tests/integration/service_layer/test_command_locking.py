@@ -1,6 +1,6 @@
 import threading
 from collections.abc import Callable, Iterator
-from uuid import UUID
+from uuid import UUID, uuid7
 
 import pytest
 from sqlalchemy import Engine, delete
@@ -16,9 +16,10 @@ from localreel.domain.commands import (
     RemoveVideo,
     ResetDownload,
     RetryVideo,
+    SubmitURL,
 )
 from localreel.domain.exceptions import InvalidStatusTransition
-from localreel.domain.value_objects import VideoStatus
+from localreel.domain.value_objects import SourceURL, VideoStatus
 from tests.factories import SourceMetadataFactory, VideoFactory
 
 
@@ -166,6 +167,44 @@ class TestCommandLocking:
                 with container.uow():
                     container.message_bus().handle(
                         ChangeTags(video_id=video_id, add=("pasta",), remove=())
+                    )
+            except Exception as exc:
+                errors.append(exc)
+
+        with Session(engine) as other, other.begin():
+            row = other.get_one(VideoORM, video_id, with_for_update=True)
+            sender = threading.Thread(target=send)
+            sender.start()
+            sender.join(timeout=0.5)
+            row.tags = ["cooking"]
+
+        sender.join(timeout=5)
+        assert not sender.is_alive()
+        assert errors == []
+        with Session(engine) as session:
+            assert session.get_one(VideoORM, video_id).tags == ["cooking", "pasta"]
+
+    def test_tags_on_a_saved_link_keep_a_concurrent_tag_change(
+        self,
+        committing_container: Container,
+        video_in: Callable[[VideoStatus], UUID],
+        engine: Engine,
+    ) -> None:
+        container = committing_container
+        video_id = video_in(VideoStatus.READY)
+        with Session(engine) as session:
+            url = session.get_one(VideoORM, video_id).source_url
+        errors: list[Exception] = []
+
+        def send() -> None:
+            try:
+                with container.uow():
+                    container.message_bus().handle(
+                        SubmitURL(
+                            video_id=uuid7(),
+                            source_url=SourceURL.parse(url),
+                            tags=("pasta",),
+                        )
                     )
             except Exception as exc:
                 errors.append(exc)

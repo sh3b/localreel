@@ -52,8 +52,8 @@ class Video:
         self.events: list[Event] = []
 
     @classmethod
-    def create(cls, *, id: UUID, source_url: SourceURL) -> Video:
-        return cls(
+    def create(cls, *, id: UUID, source_url: SourceURL, tags: Iterable[str]) -> Video:
+        video = cls(
             id=id,
             source=source_url.source,
             source_url=source_url.url,
@@ -66,6 +66,8 @@ class Video:
             error=None,
             tags=frozenset(),
         )
+        video.add_tags(tags)
+        return video
 
     def start_download(self) -> None:
         self._transition(VideoStatus.PENDING, VideoStatus.DOWNLOADING)

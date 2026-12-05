@@ -7,7 +7,11 @@ from localreel.domain.value_objects import SourceMetadata, SourceURL
 
 @dataclass(frozen=True)
 class SubmitURL(Command):
+    # The new video's id, if the link is new: the caller tells a link it added
+    # from one saved already by it.
+    video_id: UUID
     source_url: SourceURL
+    tags: tuple[str, ...]
 
 
 @dataclass(frozen=True)

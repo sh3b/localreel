@@ -1,7 +1,7 @@
 from uuid import UUID, uuid7
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from localreel.adapters.orm import VideoORM
@@ -25,54 +25,66 @@ from tests.integration.service_layer.test_download_service import FakeDownloader
 
 
 class TestSubmitURL:
-    def test_persists_a_pending_video(
+    def test_persists_a_pending_video_with_the_id_and_tags_given(
         self, container: Container, session: Session
     ) -> None:
+        video_id = uuid7()
+
         with container.uow():
             container.message_bus().handle(
-                SubmitURL(source_url=SourceURL.parse("https://youtu.be/jNQXAC9IVRw"))
+                SubmitURL(
+                    video_id=video_id,
+                    source_url=SourceURL.parse("https://youtu.be/jNQXAC9IVRw"),
+                    tags=("cooking",),
+                )
             )
 
         row = session.scalars(select(VideoORM)).one()
+        assert row.id == video_id
         assert row.source is VideoSource.YOUTUBE
         assert row.source_url == "https://youtu.be/jNQXAC9IVRw"
         assert row.status is VideoStatus.PENDING
+        assert row.tags == ["cooking"]
 
-    def test_resubmitting_the_same_video_raises_and_keeps_one_row(
-        self, container: Container, session: Session
+    @pytest.mark.parametrize(
+        "url",
+        ["https://youtu.be/jNQXAC9IVRw", "https://www.youtube.com/watch?v=jNQXAC9IVRw"],
+        ids=["same-link", "other-link"],
+    )
+    def test_adds_the_tags_to_a_link_saved_already_and_keeps_its_own(
+        self, container: Container, session: Session, url: str
     ) -> None:
-        with container.uow():
-            container.message_bus().handle(
-                SubmitURL(source_url=SourceURL.parse("https://youtu.be/jNQXAC9IVRw"))
-            )
+        saved = submit(container, "https://youtu.be/jNQXAC9IVRw", ("cooking",))
 
-        for url in (
-            "https://youtu.be/jNQXAC9IVRw",
-            "https://www.youtube.com/watch?v=jNQXAC9IVRw",
-        ):
-            with pytest.raises(DuplicateVideo), container.uow():
-                container.message_bus().handle(
-                    SubmitURL(source_url=SourceURL.parse(url))
-                )
+        submit(container, url, ("pasta",))
 
-        assert session.scalar(select(func.count()).select_from(VideoORM)) == 1
+        row = session.scalars(select(VideoORM)).one()
+        assert row.id == saved
+        assert row.tags == ["cooking", "pasta"]
 
     def test_losing_a_race_to_the_same_video_rolls_back(
         self, container: Container, session: Session, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        with container.uow():
-            container.message_bus().handle(
-                SubmitURL(source_url=SourceURL.parse("https://youtu.be/jNQXAC9IVRw"))
-            )
-        # Both submits passed the check: the second one only meets the constraint.
-        monkeypatch.setattr(PostgresVideoRepository, "exists", lambda *_, **__: False)
+        submit(container, "https://youtu.be/jNQXAC9IVRw", ("cooking",))
+        # Both submits found no video: the second one only meets the constraint.
+        monkeypatch.setattr(
+            PostgresVideoRepository, "id_by_source_key", lambda *_, **__: None
+        )
 
-        with pytest.raises(DuplicateVideo), container.uow():
-            container.message_bus().handle(
-                SubmitURL(source_url=SourceURL.parse("https://youtu.be/jNQXAC9IVRw"))
-            )
+        with pytest.raises(DuplicateVideo):
+            submit(container, "https://youtu.be/jNQXAC9IVRw", ("pasta",))
 
-        assert session.scalar(select(func.count()).select_from(VideoORM)) == 1
+        row = session.scalars(select(VideoORM)).one()
+        assert row.tags == ["cooking"]
+
+
+def submit(container: Container, url: str, tags: tuple[str, ...]) -> UUID:
+    video_id = uuid7()
+    with container.uow():
+        container.message_bus().handle(
+            SubmitURL(video_id=video_id, source_url=SourceURL.parse(url), tags=tags)
+        )
+    return video_id
 
 
 class TestDownloadCommands:

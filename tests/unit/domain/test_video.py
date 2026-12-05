@@ -14,7 +14,9 @@ class TestCreate:
         video_id = uuid7()
 
         video = Video.create(
-            id=video_id, source_url=SourceURL.parse("https://youtu.be/jNQXAC9IVRw")
+            id=video_id,
+            source_url=SourceURL.parse("https://youtu.be/jNQXAC9IVRw"),
+            tags=(),
         )
 
         assert video.id == video_id
@@ -24,6 +26,23 @@ class TestCreate:
         assert video.status is VideoStatus.PENDING
         assert video.attempts == 0
         assert video.tags == frozenset()
+
+    def test_starts_with_the_tags_given(self) -> None:
+        video = Video.create(
+            id=uuid7(),
+            source_url=SourceURL.parse("https://youtu.be/jNQXAC9IVRw"),
+            tags=["cooking #Pasta"],
+        )
+
+        assert video.tags == {Tag("cooking"), Tag("pasta")}
+
+    def test_refuses_a_word_that_cannot_be_a_tag(self) -> None:
+        with pytest.raises(InvalidTag):
+            Video.create(
+                id=uuid7(),
+                source_url=SourceURL.parse("https://youtu.be/jNQXAC9IVRw"),
+                tags=["c++"],
+            )
 
 
 class TestDownloadTransitions:

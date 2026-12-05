@@ -1,5 +1,4 @@
 import logging
-from uuid import uuid7
 
 from localreel.domain.commands import (
     ChangeTags,
@@ -12,7 +11,6 @@ from localreel.domain.commands import (
     StartDownload,
     SubmitURL,
 )
-from localreel.domain.exceptions import DuplicateVideo
 from localreel.domain.models.video import Video
 from localreel.domain.unit_of_work import AbstractUnitOfWork
 
@@ -24,10 +22,15 @@ class SubmitURLHandler:
         self._uow = uow
 
     def __call__(self, cmd: SubmitURL) -> None:
-        if self._uow.videos.exists(source_key=cmd.source_url.key):
-            raise DuplicateVideo(f"A video with source key {cmd.source_url.key} exists")
-        video = Video.create(id=uuid7(), source_url=cmd.source_url)
-        self._uow.videos.add(video)
+        # A link saved already gets the tags added, and keeps its own (0015).
+        saved_id = self._uow.videos.id_by_source_key(cmd.source_url.key)
+        if saved_id is None:
+            video = Video.create(
+                id=cmd.video_id, source_url=cmd.source_url, tags=cmd.tags
+            )
+            self._uow.videos.add(video)
+        else:
+            self._uow.videos.get(saved_id, lock=True).add_tags(cmd.tags)
 
 
 class StartDownloadHandler:

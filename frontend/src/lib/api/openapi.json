@@ -731,6 +731,14 @@
             "maxItems": 100,
             "minItems": 1,
             "title": "Urls"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags",
+            "default": []
           }
         },
         "type": "object",
