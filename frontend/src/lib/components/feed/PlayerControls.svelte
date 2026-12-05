@@ -8,9 +8,11 @@
 		fullscreen: boolean;
 		canFullscreen: boolean;
 		removing: boolean;
+		tagging: boolean;
 		onplay: () => void;
 		onsound: () => void;
 		onfullscreen: () => void;
+		ontags: () => void;
 		onremove: () => void;
 	};
 
@@ -20,9 +22,11 @@
 		fullscreen,
 		canFullscreen,
 		removing,
+		tagging,
 		onplay,
 		onsound,
 		onfullscreen,
+		ontags,
 		onremove
 	}: Props = $props();
 </script>
@@ -42,6 +46,18 @@
 			{fullscreen ? 'exit fullscreen' : 'fullscreen'}
 		</button>
 	{/if}
+	<!-- Keeps the cursor in the tag box, so the click closes the editor, not the
+	     press, which would move the page before the click lands. -->
+	<button
+		type="button"
+		class={controlButton}
+		onmousedown={(event) => event.preventDefault()}
+		onclick={ontags}
+		aria-expanded={tagging}
+	>
+		<kbd class="text-faint">t</kbd>
+		tags
+	</button>
 	<button type="button" class={controlButton} onclick={onremove} disabled={removing}>
 		<kbd class="text-faint">x</kbd>
 		{removing ? 'removing…' : 'remove'}

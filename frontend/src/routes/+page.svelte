@@ -5,6 +5,7 @@
 	import FeedVideo from '#lib/components/feed/FeedVideo.svelte';
 	import Filmstrip from '#lib/components/feed/Filmstrip.svelte';
 	import PlayerControls from '#lib/components/feed/PlayerControls.svelte';
+	import TagEditor from '#lib/components/feed/TagEditor.svelte';
 	import VideoDetails from '#lib/components/feed/VideoDetails.svelte';
 	import VideoOverlay from '#lib/components/feed/VideoOverlay.svelte';
 	import NoVideosByUploader from '#lib/components/NoVideosByUploader.svelte';
@@ -12,6 +13,7 @@
 	import StatePanel from '#lib/components/StatePanel.svelte';
 	import { isTyping } from '#lib/shell/keyboard.ts';
 	import { shell } from '#lib/shell/shell.svelte.ts';
+	import { TagList } from '#lib/tags/list.svelte.ts';
 	import { listFrom, listParams } from '#lib/videos/address.ts';
 	import { shapeOf, uploaderOf } from '#lib/videos/format.ts';
 	import { readSoundOn, saveSoundOn } from '#lib/videos/sound.ts';
@@ -42,6 +44,10 @@
 	let stage = $state<HTMLElement>();
 	let player = $state<ReturnType<typeof FeedVideo>>();
 	let hideTimer: ReturnType<typeof setTimeout> | undefined;
+	// The tag editor is open, beside the video or over it.
+	let tagging = $state(false);
+	const tagList = new TagList();
+	const yours = $derived(tagList.tags.map((tag) => tag.name));
 
 	const video = $derived(stream.current);
 	const shape = $derived(video ? shapeOf(video.width, video.height) : 'portrait');
@@ -67,7 +73,7 @@
 			overlay: 'md:hidden'
 		}
 	};
-	const overlayIdle = $derived(fullscreen && !controlsVisible && !paused);
+	const overlayIdle = $derived(fullscreen && !controlsVisible && !paused && !tagging);
 
 	onMount(() => {
 		muted = !readSoundOn();
@@ -79,6 +85,7 @@
 			...(canFullscreen ? [{ keys: 'f', action: 'fullscreen' }] : []),
 			{ keys: 'm', action: 'sound' },
 			{ keys: 'u', action: 'videos by this uploader' },
+			{ keys: 't', action: 'tags' },
 			{ keys: 'x', action: 'remove' }
 		];
 		void open();
@@ -148,6 +155,12 @@
 		await stream.step(-1);
 	}
 
+	// While tagging, a video that ends stays: moving on would take the editor,
+	// and the tag being typed, to the next video.
+	function ended() {
+		if (!tagging) void next();
+	}
+
 	// Reloads rather than rewinds: videos that finished downloading since the
 	// list loaded show up, without the Feed polling the server.
 	function startOver() {
@@ -190,6 +203,17 @@
 		change?.catch(() => {});
 	}
 
+	// Your tags are loaded each time, so a tag made meanwhile is suggested.
+	function editTags() {
+		tagging = true;
+		void tagList.load();
+	}
+
+	function toggleTags() {
+		if (tagging) tagging = false;
+		else editTags();
+	}
+
 	function askToRemove() {
 		if (video) confirming = video;
 	}
@@ -221,6 +245,7 @@
 			f: toggleFullscreen,
 			m: toggleSound,
 			u: showUploader,
+			t: editTags,
 			x: askToRemove,
 			g: () => {
 				if (finished) startOver();
@@ -318,10 +343,27 @@
 			{fullscreen}
 			{canFullscreen}
 			removing={stream.removing}
+			{tagging}
 			onplay={togglePlay}
 			onsound={toggleSound}
 			onfullscreen={toggleFullscreen}
+			ontags={toggleTags}
 			onremove={askToRemove}
+		/>
+	{/snippet}
+
+	<!-- The suggestions open upward where the box sits low: below a wide video, and over the video. -->
+	{#snippet editor(on: 'page' | 'media')}
+		<TagEditor
+			{video}
+			{yours}
+			yoursFailed={tagList.loadFailed}
+			failed={stream.tagChangeFailed}
+			{on}
+			drop={on === 'media' || layout === 'landscape' ? 'up' : 'down'}
+			onadd={(tag) => void stream.changeTags(video.id, [tag], [])}
+			onremove={(tag) => void stream.changeTags(video.id, [], [tag])}
+			onclose={() => (tagging = false)}
 		/>
 	{/snippet}
 
@@ -368,13 +410,14 @@
 							{muted}
 							onpausedchange={(value) => (paused = value)}
 							onmute={() => (muted = true)}
-							onended={next}
+							onended={ended}
 						/>
 					{/key}
 					<!-- Phones always; fullscreen fades it out while playing untouched. -->
 					<VideoOverlay
 						{video}
 						onfilter={showUploader}
+						editor={tagging ? editor : undefined}
 						class={[LAYOUT[layout].overlay, overlayIdle && 'opacity-0 [&_*]:pointer-events-none']}
 					>
 						{@render controls()}
@@ -382,8 +425,11 @@
 				</div>
 
 				{#if !fullscreen}
-					<aside class={['hidden shrink-0 flex-col gap-6 md:flex', LAYOUT[layout].details]}>
-						<VideoDetails {video} onfilter={showUploader} />
+					<!-- A container: the details lay out by the panel's width, not the window's. -->
+					<aside
+						class={['@container hidden shrink-0 flex-col gap-6 md:flex', LAYOUT[layout].details]}
+					>
+						<VideoDetails {video} onfilter={showUploader} editor={tagging ? editor : undefined} />
 						{@render controls()}
 					</aside>
 				{/if}

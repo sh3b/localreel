@@ -27,6 +27,7 @@ export type StreamServer = {
 	// One ready video, or null when it is not one (any longer).
 	video: (id: string, signal: AbortSignal) => Promise<VideoCard | null>;
 	remove: (id: string, signal: AbortSignal) => Promise<void>;
+	changeTags: (id: string, add: string[], remove: string[], signal: AbortSignal) => Promise<void>;
 };
 
 const PAGE_SIZE = 24;
@@ -69,6 +70,13 @@ const fromApi: StreamServer = {
 		});
 		// 404: someone removed it already, which is what was asked.
 		if (error && response.status !== 404) throw new Error('The server did not remove it.');
+	},
+	async changeTags(id, add, remove, signal) {
+		const { error } = await api.POST('/api/videos/tags', {
+			body: { video_ids: [id], add, remove },
+			signal
+		});
+		if (error) throw new Error('The server did not change the tags.');
 	}
 };
 
@@ -90,6 +98,8 @@ export class VideoStream {
 	earlierFailed = $state(false);
 	removing = $state(false);
 	removeFailed = $state(false);
+	// The last tag change was refused and taken back.
+	tagChangeFailed = $state(false);
 
 	#cursor: string | null = null;
 	#earlierCursor: string | null = null;
@@ -325,6 +335,30 @@ export class VideoStream {
 		if (index < this.position) this.position -= 1;
 		// Clamps the position, and loads more if the list got short.
 		await this.go(this.position);
+	}
+
+	// Shows the change at once and saves it. If saving fails, only what this
+	// change did is taken back: a change made meanwhile stays.
+	async changeTags(id: string, add: string[], remove: string[]): Promise<void> {
+		const before = this.items.find((video) => video.id === id)?.tags ?? [];
+		const added = add.filter((tag) => !before.includes(tag));
+		const removed = remove.filter((tag) => before.includes(tag));
+		this.tagChangeFailed = false;
+		this.#retag(id, added, removed);
+		try {
+			await withTimeout((signal) => this.#server.changeTags(id, add, remove, signal));
+		} catch {
+			this.#retag(id, removed, added);
+			this.tagChangeFailed = true;
+		}
+	}
+
+	#retag(id: string, add: string[], remove: string[]): void {
+		this.items = this.items.map((video) => {
+			if (video.id !== id) return video;
+			const tags = [...video.tags, ...add.filter((tag) => !video.tags.includes(tag))];
+			return { ...video, tags: tags.filter((tag) => !remove.includes(tag)).sort() };
+		});
 	}
 
 	// Moves the feed, and loads the page after or before the list well before
