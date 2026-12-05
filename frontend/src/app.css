@@ -31,6 +31,7 @@
 	--spacing-bar: var(--lr-bar-height);
 	--spacing-progress: var(--lr-progress-height);
 	--spacing-tile: var(--lr-tile-gap);
+	--spacing-control: var(--lr-control-height);
 }
 
 /* A mouse or trackpad: the sign of a keyboard too. Without one (a phone, a

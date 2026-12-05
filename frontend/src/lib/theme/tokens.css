@@ -51,6 +51,8 @@
 	--lr-bar-height: 40px;
 	--lr-progress-height: 3px;
 	--lr-tile-gap: 14px;
+	/* Buttons and boxes, so controls side by side line up; a comfortable tap. */
+	--lr-control-height: 44px;
 }
 
 [data-theme='tool-light'] {
