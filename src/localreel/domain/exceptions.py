@@ -14,6 +14,11 @@ class VideoNotFound(DomainError):
     """No video has the given id."""
 
 
+class InvalidTag(DomainError):
+    """A word that cannot be a tag: a character other than a letter, a digit,
+    - or _, or more than 40 of them."""
+
+
 class InvalidStatusTransition(DomainError):
     """The video's current status does not allow this step."""
 

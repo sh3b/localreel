@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from localreel.adapters.orm import VideoORM
 from localreel.containers import Container
 from localreel.domain.commands import (
+    ChangeTags,
     MarkFailed,
     MarkReady,
     PurgeVideo,
@@ -149,3 +150,35 @@ class TestCommandLocking:
         assert isinstance(errors[0], InvalidStatusTransition)
         with Session(engine) as session:
             assert session.get_one(VideoORM, video_id).status is VideoStatus.DOWNLOADING
+
+    def test_a_tag_change_keeps_a_concurrent_one(
+        self,
+        committing_container: Container,
+        video_in: Callable[[VideoStatus], UUID],
+        engine: Engine,
+    ) -> None:
+        container = committing_container
+        video_id = video_in(VideoStatus.READY)
+        errors: list[Exception] = []
+
+        def send() -> None:
+            try:
+                with container.uow():
+                    container.message_bus().handle(
+                        ChangeTags(video_id=video_id, add=("pasta",), remove=())
+                    )
+            except Exception as exc:
+                errors.append(exc)
+
+        with Session(engine) as other, other.begin():
+            row = other.get_one(VideoORM, video_id, with_for_update=True)
+            sender = threading.Thread(target=send)
+            sender.start()
+            sender.join(timeout=0.5)
+            row.tags = ["cooking"]
+
+        sender.join(timeout=5)
+        assert not sender.is_alive()
+        assert errors == []
+        with Session(engine) as session:
+            assert session.get_one(VideoORM, video_id).tags == ["cooking", "pasta"]

@@ -1,3 +1,4 @@
+from contextlib import suppress
 from typing import Any, ClassVar, get_args
 from uuid import UUID
 
@@ -5,13 +6,16 @@ from sqlalchemy import ColumnElement, Row, Select, case, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from localreel.adapters.orm import VideoORM
-from localreel.domain.value_objects import VideoSource, VideoStatus
+from localreel.domain.exceptions import InvalidTag
+from localreel.domain.value_objects import Tag, VideoSource, VideoStatus
 from localreel.views.dtos import (
     QueueItem,
     QueuePage,
     QueueStatus,
     QueueTotals,
     SavedLink,
+    TagCount,
+    TagCounts,
     VideoCard,
     VideoPage,
     VideoSort,
@@ -52,6 +56,8 @@ class VideoView:
             VideoORM.source_uploader,
             VideoORM.source_uploader_url,
             VideoORM.source_uploader_id,
+            VideoORM.tags,
+            VideoORM.source_tags,
             VideoORM.source_duration_sec,
             VideoORM.source_width,
             VideoORM.source_height,
@@ -66,12 +72,22 @@ class VideoView:
         thumbnail_url = None
         if row.thumbnail_path is not None:
             thumbnail_url = self._MEDIA_URL_PREFIX + row.thumbnail_path
+        # A keyword of several words is offered as one tag ("15 minute lunch"
+        # as 15-minute-lunch); one that cannot be a tag is not offered.
+        source_tags: list[str] = []
+        for keyword in row.source_tags or ():
+            with suppress(InvalidTag):
+                name = Tag.parse("-".join(keyword.split())).name
+                if name not in source_tags:
+                    source_tags.append(name)
         return VideoCard(
             id=row.id,
             title=row.title,
             uploader=row.source_uploader,
             uploader_url=row.source_uploader_url,
             uploader_id=row.source_uploader_id,
+            tags=row.tags,
+            source_tags=source_tags,
             duration_sec=row.source_duration_sec,
             width=row.source_width,
             height=row.source_height,
@@ -142,6 +158,30 @@ class VideoView:
 
         return VideoPage(
             items=[self._card(row) for row in rows], next_cursor=next_cursor
+        )
+
+    def tag_counts(self) -> TagCounts:
+        ready = VideoORM.status == VideoStatus.READY
+        tags = select(func.unnest(VideoORM.tags).label("name")).where(ready).subquery()
+        count = func.count().label("count")
+        tags_query = (
+            select(tags.c.name, count)
+            .group_by(tags.c.name)
+            .order_by(count.desc(), tags.c.name)
+        )
+        totals_query = select(
+            func.count().label("videos"),
+            func.count().filter(func.cardinality(VideoORM.tags) == 0).label("untagged"),
+        ).where(ready)
+
+        with self._session_factory() as session:
+            tag_rows = session.execute(tags_query).all()
+            totals = session.execute(totals_query).one()
+
+        return TagCounts(
+            tags=[TagCount(name=row.name, count=row.count) for row in tag_rows],
+            videos=totals.videos,
+            untagged=totals.untagged,
         )
 
     def list_queue(self, *, limit: int) -> QueuePage:

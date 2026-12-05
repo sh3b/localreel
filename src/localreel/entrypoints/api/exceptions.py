@@ -5,12 +5,14 @@ from localreel.domain.exceptions import (
     DomainError,
     DuplicateVideo,
     InvalidStatusTransition,
+    InvalidTag,
     UnsupportedSource,
     VideoNotFound,
 )
 
 STATUS_BY_EXCEPTION: dict[type[DomainError], int] = {
     UnsupportedSource: status.HTTP_422_UNPROCESSABLE_CONTENT,
+    InvalidTag: status.HTTP_422_UNPROCESSABLE_CONTENT,
     VideoNotFound: status.HTTP_404_NOT_FOUND,
     InvalidStatusTransition: status.HTTP_409_CONFLICT,
 }

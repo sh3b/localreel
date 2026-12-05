@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from uuid import UUID, uuid7
 
 from sqlalchemy.orm import Session
@@ -6,7 +7,13 @@ from localreel.adapters.orm import VideoORM
 from localreel.adapters.repository import PostgresVideoRepository
 from localreel.domain.models.video import Video
 from localreel.domain.value_objects import SourceMetadata, VideoSource, VideoStatus
-from localreel.views.dtos import QueueTotals, SavedLink, VideoCard, VideoSort
+from localreel.views.dtos import (
+    QueueTotals,
+    SavedLink,
+    TagCount,
+    VideoCard,
+    VideoSort,
+)
 from localreel.views.videos import VideoView
 from tests.factories import SourceMetadataFactory, VideoFactory
 
@@ -31,6 +38,27 @@ class TestListVideos:
         assert card.saved_at == session.get_one(VideoORM, video.id).created_at
         assert card.playback_url == f"/media/{video.id}.webm"
         assert card.thumbnail_url == f"/media/{video.id}.webp"
+
+    def test_a_card_carries_its_tags(
+        self, session: Session, video_view: VideoView
+    ) -> None:
+        self._ready(session, "https://youtu.be/jNQXAC9IVRw", tags=["pasta cooking"])
+
+        [card] = self._cards(video_view)
+
+        assert card.tags == ["cooking", "pasta"]
+
+    def test_offers_the_sites_tags_that_can_be_tags(
+        self, session: Session, video_view: VideoView
+    ) -> None:
+        metadata = SourceMetadataFactory.build(
+            tags=("15 Minute Lunch", "#Shorts", "c++", "kwo.owk", "15 minute lunch", "")
+        )
+        self._ready(session, "https://youtu.be/jNQXAC9IVRw", metadata=metadata)
+
+        [card] = self._cards(video_view)
+
+        assert card.source_tags == ["15-minute-lunch", "shorts"]
 
     def test_leaves_out_videos_that_are_not_ready(
         self, session: Session, video_view: VideoView
@@ -328,9 +356,11 @@ class TestListVideos:
         source_url: str,
         metadata: SourceMetadata | None = None,
         thumbnail: bool = True,
+        tags: Iterable[str] = (),
     ) -> Video:
         repository = PostgresVideoRepository(session)
         video = VideoFactory.build(source_url=source_url)
+        video.add_tags(tags)
         repository.add(video)
         video.start_download()
         video.mark_ready(
@@ -365,6 +395,30 @@ class TestGetVideo:
 
     def test_returns_nothing_for_an_unknown_id(self, video_view: VideoView) -> None:
         assert video_view.get_video(uuid7()) is None
+
+
+class TestTagCounts:
+    def test_counts_the_tags_of_ready_videos_most_used_first(
+        self, session: Session, video_view: VideoView
+    ) -> None:
+        TestListVideos._ready(
+            session, "https://youtu.be/jNQXAC9IVRw", tags=["pasta cooking baking"]
+        )
+        TestListVideos._ready(session, "https://youtu.be/dQw4w9WgXcQ", tags=["cooking"])
+        TestListVideos._ready(session, "https://youtu.be/9bZkp7q19f0")
+        waiting = VideoFactory.build(source_url="https://youtu.be/kJQP7kiw5Fk")
+        waiting.add_tags(["cooking"])
+        PostgresVideoRepository(session).add(waiting)
+        session.commit()
+
+        counts = video_view.tag_counts()
+
+        assert counts.tags == [
+            TagCount(name="cooking", count=2),
+            TagCount(name="baking", count=1),
+            TagCount(name="pasta", count=1),
+        ]
+        assert (counts.videos, counts.untagged) == (3, 1)
 
 
 class TestListQueue:

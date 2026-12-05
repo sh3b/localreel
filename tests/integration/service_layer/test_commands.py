@@ -8,6 +8,7 @@ from localreel.adapters.orm import VideoORM
 from localreel.adapters.repository import PostgresVideoRepository
 from localreel.containers import Container
 from localreel.domain.commands import (
+    ChangeTags,
     MarkFailed,
     MarkReady,
     PurgeVideo,
@@ -212,3 +213,35 @@ class TestDownloadCommands:
         with container.uow():
             container.message_bus().handle(StartDownload(video_id=video_id))
         return video_id
+
+
+class TestChangeTags:
+    def test_adds_and_removes_tags(
+        self, container: Container, session: Session
+    ) -> None:
+        video = VideoFactory.build()
+        video.add_tags(["cooking", "baking"])
+        with container.uow() as uow:
+            uow.videos.add(video)
+
+        with container.uow():
+            container.message_bus().handle(
+                ChangeTags(video_id=video.id, add=("#Pasta",), remove=("baking",))
+            )
+
+        assert session.get_one(VideoORM, video.id).tags == ["cooking", "pasta"]
+
+    def test_two_changes_in_a_row_both_land(
+        self, container: Container, session: Session
+    ) -> None:
+        video = VideoFactory.build()
+        with container.uow() as uow:
+            uow.videos.add(video)
+
+        for tag in ("cooking", "pasta"):
+            with container.uow():
+                container.message_bus().handle(
+                    ChangeTags(video_id=video.id, add=(tag,), remove=())
+                )
+
+        assert session.get_one(VideoORM, video.id).tags == ["cooking", "pasta"]

@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from typing import ClassVar
 from uuid import UUID
 
@@ -7,6 +8,7 @@ from localreel.domain.messages import Event
 from localreel.domain.value_objects import (
     SourceMetadata,
     SourceURL,
+    Tag,
     VideoSource,
     VideoStatus,
 )
@@ -32,6 +34,7 @@ class Video:
         thumbnail_path: str | None,
         source_metadata: SourceMetadata | None,
         error: str | None,
+        tags: frozenset[Tag],
     ) -> None:
         self.id = id
         self.source = source
@@ -43,6 +46,7 @@ class Video:
         self.thumbnail_path = thumbnail_path
         self.source_metadata = source_metadata
         self.error = error
+        self.tags = tags
 
         self.purged = False
         self.events: list[Event] = []
@@ -60,6 +64,7 @@ class Video:
             thumbnail_path=None,
             source_metadata=None,
             error=None,
+            tags=frozenset(),
         )
 
     def start_download(self) -> None:
@@ -101,6 +106,12 @@ class Video:
                 "READY video can be removed"
             )
         self.status = VideoStatus.REMOVED
+
+    def add_tags(self, texts: Iterable[str]) -> None:
+        self.tags = self.tags | Tag.parse_all(texts)
+
+    def remove_tags(self, texts: Iterable[str]) -> None:
+        self.tags = self.tags - Tag.parse_all(texts)
 
     def purge(self) -> None:
         if self.status is not VideoStatus.REMOVED:

@@ -1,10 +1,12 @@
 import re
+import unicodedata
+from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, ClassVar
 from urllib.parse import parse_qs, urlsplit
 
-from localreel.domain.exceptions import UnsupportedSource
+from localreel.domain.exceptions import InvalidTag, UnsupportedSource
 
 
 class VideoStatus(StrEnum):
@@ -128,8 +130,39 @@ class SourceMetadata:
     uploader: str | None
     uploader_url: str | None
     uploader_id: str | None
+    # The site's own keywords, as given: offered as suggestions, never the
+    # video's tags.
+    tags: tuple[str, ...]
     view_count: int | None
     duration_sec: int | None
     width: int | None
     height: int | None
     raw: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class Tag:
+    """A word the owner gives a video (0015): lowercase, letters of any
+    alphabet with their marks (Hindi and Arabic need them), digits, "-" and
+    "_", at most 40."""
+
+    name: str
+
+    @classmethod
+    def parse(cls, word: str) -> Tag:
+        """One word, without a leading "#": "#Cooking" is cooking."""
+        name = word.removeprefix("#").lower()
+        allowed = all(
+            char.isalnum() or char in "-_" or unicodedata.category(char).startswith("M")
+            for char in name
+        )
+        if not name or len(name) > 40 or not allowed:
+            raise InvalidTag(
+                f"Not a tag: {word!r}. Use letters, digits, - and _, at most 40."
+            )
+        return cls(name)
+
+    @classmethod
+    def parse_all(cls, texts: Iterable[str]) -> frozenset[Tag]:
+        """Every tag in typed texts: "cooking #Pasta" is cooking and pasta."""
+        return frozenset(cls.parse(word) for text in texts for word in text.split())

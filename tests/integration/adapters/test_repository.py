@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from localreel.adapters.orm import VideoORM
 from localreel.adapters.repository import PostgresVideoRepository
 from localreel.domain.exceptions import DuplicateVideo, VideoNotFound
-from localreel.domain.value_objects import VideoSource, VideoStatus
+from localreel.domain.value_objects import Tag, VideoSource, VideoStatus
 from tests.factories import SourceMetadataFactory, VideoFactory
 
 
@@ -102,6 +102,21 @@ class TestPostgresVideoRepository:
             assert loaded.file_path == "a.webm"
             assert loaded.thumbnail_path == "a.webp"
             assert loaded.source_metadata == metadata
+
+    def test_save_writes_the_tags(
+        self, session: Session, session_factory: sessionmaker[Session]
+    ) -> None:
+        repository = PostgresVideoRepository(session)
+        video = VideoFactory.build()
+        repository.add(video)
+        video.add_tags(["pasta", "cooking"])
+
+        repository.save(video)
+        session.commit()
+
+        with session_factory() as other_session:
+            loaded = PostgresVideoRepository(other_session).get(video.id, lock=False)
+            assert loaded.tags == {Tag("cooking"), Tag("pasta")}
 
     def test_next_pending_returns_the_oldest_pending_video(
         self, session: Session

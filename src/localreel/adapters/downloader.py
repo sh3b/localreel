@@ -117,6 +117,8 @@ class YtDlpDownloader(AbstractDownloader):
                 # It groups an uploader's videos, so it must not change:
                 # channel_id first, as YouTube's uploader_id is the @handle.
                 uploader_id=info.get("channel_id") or info.get("uploader_id") or None,
+                # Text only: anything else could not become a suggestion.
+                tags=tuple(t for t in info.get("tags") or () if isinstance(t, str)),
                 view_count=info.get("view_count"),
                 duration_sec=round(duration) if duration is not None else None,
                 width=info.get("width"),

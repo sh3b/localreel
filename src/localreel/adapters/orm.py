@@ -12,7 +12,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from localreel.domain.value_objects import VideoSource, VideoStatus
@@ -38,6 +38,8 @@ class VideoORM(Base):
         ),
         # The Library and the Feed filtered to one uploader.
         Index("ix_videos_uploader", "source", "source_uploader_id"),
+        # Filtered to the videos carrying some tags.
+        Index("ix_videos_tags", "tags", postgresql_using="gin"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
@@ -57,12 +59,14 @@ class VideoORM(Base):
     source_uploader: Mapped[str | None] = mapped_column(Text)
     source_uploader_url: Mapped[str | None] = mapped_column(Text)
     source_uploader_id: Mapped[str | None] = mapped_column(Text)
+    source_tags: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
     source_view_count: Mapped[int | None] = mapped_column(BigInteger)
     source_duration_sec: Mapped[int | None] = mapped_column(Integer)
     source_width: Mapped[int | None] = mapped_column(Integer)
     source_height: Mapped[int | None] = mapped_column(Integer)
     source_raw: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     error: Mapped[str | None] = mapped_column(Text)
+    tags: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

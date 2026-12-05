@@ -35,6 +35,7 @@ class SourceMetadataFactory(factory.Factory[SourceMetadata]):
     uploader = "jawed"
     uploader_url = "https://www.youtube.com/@jawed"
     uploader_id = "UC4QobU6STFB0P71PMvOGN5A"
+    tags = ("Me at the zoo", "elephants")
     view_count = 448473011
     duration_sec = 19
     width = 320

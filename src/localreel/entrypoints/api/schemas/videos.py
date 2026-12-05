@@ -23,6 +23,16 @@ class SubmitURLsRequest(BaseModel):
     urls: list[Link] = Field(min_length=1, max_length=MAX_LINKS_PER_BATCH)
 
 
+# As many as a batch of links.
+MAX_VIDEOS_PER_TAG_CHANGE = 100
+
+
+class ChangeTagsRequest(BaseModel):
+    video_ids: list[UUID] = Field(min_length=1, max_length=MAX_VIDEOS_PER_TAG_CHANGE)
+    add: list[str] = []
+    remove: list[str] = []
+
+
 class SubmitResult(BaseModel):
     url: str
     result: SubmitOutcome

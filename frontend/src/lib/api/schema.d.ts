@@ -73,6 +73,23 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/videos/tags': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Change Tags */
+		post: operations['change_tags_api_videos_tags_post'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/videos/{video_id}': {
 		parameters: {
 			query?: never;
@@ -108,10 +125,42 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/tags': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Tag Counts */
+		get: operations['tag_counts_api_tags_get'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 }
 export type webhooks = Record<string, never>;
 export interface components {
 	schemas: {
+		/** ChangeTagsRequest */
+		ChangeTagsRequest: {
+			/** Video Ids */
+			video_ids: string[];
+			/**
+			 * Add
+			 * @default []
+			 */
+			add: string[];
+			/**
+			 * Remove
+			 * @default []
+			 */
+			remove: string[];
+		};
 		/** HTTPValidationError */
 		HTTPValidationError: {
 			/** Detail */
@@ -178,6 +227,22 @@ export interface components {
 			/** Urls */
 			urls: string[];
 		};
+		/** TagCount */
+		TagCount: {
+			/** Name */
+			name: string;
+			/** Count */
+			count: number;
+		};
+		/** TagCounts */
+		TagCounts: {
+			/** Tags */
+			tags: components['schemas']['TagCount'][];
+			/** Videos */
+			videos: number;
+			/** Untagged */
+			untagged: number;
+		};
 		/** ValidationError */
 		ValidationError: {
 			/** Location */
@@ -206,6 +271,10 @@ export interface components {
 			uploader_url: string | null;
 			/** Uploader Id */
 			uploader_id: string | null;
+			/** Tags */
+			tags: string[];
+			/** Source Tags */
+			source_tags: string[];
 			/** Duration Sec */
 			duration_sec: number | null;
 			/** Width */
@@ -404,6 +473,37 @@ export interface operations {
 			};
 		};
 	};
+	change_tags_api_videos_tags_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['ChangeTagsRequest'];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['HTTPValidationError'];
+				};
+			};
+		};
+	};
 	get_video_api_videos__video_id__get: {
 		parameters: {
 			query?: never;
@@ -491,6 +591,26 @@ export interface operations {
 				};
 				content: {
 					'application/json': components['schemas']['HTTPValidationError'];
+				};
+			};
+		};
+	};
+	tag_counts_api_tags_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['TagCounts'];
 				};
 			};
 		};

@@ -2,6 +2,7 @@ import logging
 from uuid import uuid7
 
 from localreel.domain.commands import (
+    ChangeTags,
     MarkFailed,
     MarkReady,
     PurgeVideo,
@@ -113,3 +114,13 @@ class PurgeVideoHandler:
     def __call__(self, cmd: PurgeVideo) -> None:
         video = self._uow.videos.get(cmd.video_id, lock=True)
         video.purge()
+
+
+class ChangeTagsHandler:
+    def __init__(self, uow: AbstractUnitOfWork) -> None:
+        self._uow = uow
+
+    def __call__(self, cmd: ChangeTags) -> None:
+        video = self._uow.videos.get(cmd.video_id, lock=True)
+        video.add_tags(cmd.add)
+        video.remove_tags(cmd.remove)
