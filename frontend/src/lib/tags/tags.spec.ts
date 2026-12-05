@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { looksAlike, suggestTags, tagOf } from './tags.ts';
+import { looksAlike, suggestFilter, suggestTags, tagOf } from './tags.ts';
 
 describe('tagOf', () => {
 	it('is the tag the server would keep', () => {
@@ -37,9 +37,9 @@ describe('suggestTags', () => {
 		const suggestions = suggestTags('pa', ['pastry', 'cooking', 'pasta'], ['pasta', 'pan'], []);
 
 		expect(suggestions).toEqual([
-			{ tag: 'pastry', fromSite: false },
-			{ tag: 'pasta', fromSite: false },
-			{ tag: 'pan', fromSite: true }
+			{ tag: 'pastry', note: null },
+			{ tag: 'pasta', note: null },
+			{ tag: 'pan', note: 'source' }
 		]);
 	});
 
@@ -62,5 +62,17 @@ describe('suggestTags', () => {
 
 		expect(tags).toHaveLength(13);
 		expect(tags.at(-1)).toBe('site');
+	});
+});
+
+describe('suggestFilter', () => {
+	it('offers the tags that look like what was typed, with their counts, none picked', () => {
+		const counts = [
+			{ name: 'pasta', count: 8 },
+			{ name: 'cooking', count: 5 },
+			{ name: 'pastry', count: 2 }
+		];
+
+		expect(suggestFilter('pa', counts, ['pastry'])).toEqual([{ tag: 'pasta', note: '8' }]);
 	});
 });

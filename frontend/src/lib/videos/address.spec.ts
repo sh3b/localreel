@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Uploader } from '#lib/videos/stream.svelte.ts';
+import { ALL_VIDEOS, type Uploader } from '#lib/videos/list.ts';
 import { listFrom, listParams } from './address.ts';
 
 const JAWED: Uploader = {
@@ -9,16 +9,21 @@ const JAWED: Uploader = {
 };
 
 describe('listFrom', () => {
-	it('reads the order and the uploader', () => {
+	it('reads the order, the uploader and the tags', () => {
 		const link = new URLSearchParams(
-			'sort=oldest&source=YOUTUBE&uploader_id=UC4QobU6STFB0P71PMvOGN5A'
+			'sort=oldest&source=YOUTUBE&uploader_id=UC4QobU6STFB0P71PMvOGN5A&tag=pasta&tag=cooking'
 		);
 
-		expect(listFrom(link)).toEqual({ sort: 'oldest', uploader: JAWED });
+		expect(listFrom(link)).toEqual({
+			sort: 'oldest',
+			uploader: JAWED,
+			tags: ['cooking', 'pasta'],
+			untagged: false
+		});
 	});
 
-	it('is everyone, newest first, when the address names neither', () => {
-		expect(listFrom(new URLSearchParams())).toEqual({ sort: 'newest', uploader: null });
+	it('is every video, newest first, when the address names nothing', () => {
+		expect(listFrom(new URLSearchParams())).toEqual(ALL_VIDEOS);
 	});
 
 	it('leaves out an uploader on a site it does not know', () => {
@@ -30,16 +35,41 @@ describe('listFrom', () => {
 	it('leaves out an uploader without their id', () => {
 		expect(listFrom(new URLSearchParams('source=YOUTUBE')).uploader).toBeNull();
 	});
+
+	it('reads each tag as the server keeps it, once, leaving out a word that is no tag', () => {
+		const link = new URLSearchParams('tag=%23Cooking&tag=c%2B%2B&tag=cooking');
+
+		expect(listFrom(link).tags).toEqual(['cooking']);
+	});
+
+	it('reads the untagged videos, but not together with tags', () => {
+		expect(listFrom(new URLSearchParams('untagged=true')).untagged).toBe(true);
+		expect(listFrom(new URLSearchParams('untagged=true&tag=cooking')).untagged).toBe(false);
+	});
 });
 
 describe('listParams', () => {
 	it('leaves out the defaults', () => {
-		expect(listParams({ sort: 'newest', uploader: null }).toString()).toBe('');
+		expect(listParams(ALL_VIDEOS).toString()).toBe('');
 	});
 
 	it('is read back as the same list', () => {
-		const params = listParams({ sort: 'oldest', uploader: { ...JAWED, name: 'jawed' } });
+		const params = listParams({
+			sort: 'oldest',
+			uploader: { ...JAWED, name: 'jawed' },
+			tags: ['cooking', 'pasta'],
+			untagged: false
+		});
 
-		expect(listFrom(params)).toEqual({ sort: 'oldest', uploader: JAWED });
+		expect(listFrom(params)).toEqual({
+			sort: 'oldest',
+			uploader: JAWED,
+			tags: ['cooking', 'pasta'],
+			untagged: false
+		});
+	});
+
+	it('writes the untagged videos', () => {
+		expect(listParams({ ...ALL_VIDEOS, untagged: true }).toString()).toBe('untagged=true');
 	});
 });

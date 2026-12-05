@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { VideoCard } from '#lib/api/client.ts';
+	import VideoTags from '#lib/components/VideoTags.svelte';
 	import VideoTitle from '#lib/components/VideoTitle.svelte';
 	import { formatDuration, shapeOf } from '#lib/videos/format.ts';
 
@@ -37,5 +38,6 @@
 		class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-scrim/90 to-transparent px-2 pt-7 pb-1.5 text-left text-caption leading-tight text-on-media"
 	>
 		<VideoTitle title={video.title} lines={2} as="span" />
+		<VideoTags tags={video.tags} on="media" class="block truncate" />
 	</span>
 </span>

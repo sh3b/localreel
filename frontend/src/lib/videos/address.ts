@@ -1,5 +1,6 @@
 import type { VideoSource } from '#lib/api/client.ts';
-import type { VideoList } from '#lib/videos/stream.svelte.ts';
+import { tagOf } from '#lib/tags/tags.ts';
+import type { Uploader, VideoList } from '#lib/videos/list.ts';
 
 // Checked here because the API refuses a site it doesn't know. An object, so
 // the build fails when the API gains a site missing here.
@@ -10,21 +11,36 @@ const SOURCES: Record<VideoSource, true> = {
 	INSTAGRAM: true
 };
 
+// What an address names that cannot be read is left out: a site the API does
+// not know, an uploader without an id, a word that is no tag. With tags,
+// `untagged` is left out too, as the API would refuse both.
 export function listFrom(link: URLSearchParams): VideoList {
 	const sort = link.get('sort') === 'oldest' ? 'oldest' : 'newest';
+	const tags: string[] = [];
+	for (const text of link.getAll('tag')) {
+		const tag = tagOf(text);
+		if (tag !== null && !tags.includes(tag)) tags.push(tag);
+	}
+	tags.sort();
+	const untagged = tags.length === 0 && link.get('untagged') === 'true';
 	const source = link.get('source');
 	const uploaderId = link.get('uploader_id');
-	if (!source || !uploaderId || !isVideoSource(source)) return { sort, uploader: null };
-	return { sort, uploader: { source, uploader_id: uploaderId, name: null } };
+	let uploader: Uploader | null = null;
+	if (source && uploaderId && isVideoSource(source)) {
+		uploader = { source, uploader_id: uploaderId, name: null };
+	}
+	return { sort, uploader, tags, untagged };
 }
 
-export function listParams({ sort, uploader }: VideoList): URLSearchParams {
+export function listParams({ sort, uploader, tags, untagged }: VideoList): URLSearchParams {
 	const params = new URLSearchParams();
 	if (sort !== 'newest') params.set('sort', sort);
 	if (uploader) {
 		params.set('source', uploader.source);
 		params.set('uploader_id', uploader.uploader_id);
 	}
+	for (const tag of tags) params.append('tag', tag);
+	if (untagged) params.set('untagged', 'true');
 	return params;
 }
 
