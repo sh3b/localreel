@@ -57,14 +57,16 @@
 			list: 'border-line bg-surface',
 			row: 'text-muted',
 			active: 'bg-bg text-fg-strong',
-			note: 'text-faint'
+			note: 'text-faint',
+			remove: 'text-faint hover:text-fg'
 		},
 		media: {
 			chip: 'border-on-media-muted bg-scrim/60 text-media-accent',
 			list: 'border-on-media-muted bg-scrim',
 			row: 'text-on-media-muted',
 			active: 'bg-on-media/15 text-on-media',
-			note: 'text-on-media-muted'
+			note: 'text-on-media-muted',
+			remove: 'text-on-media-muted hover:text-on-media'
 		}
 	} as const;
 
@@ -177,7 +179,7 @@
 							type="button"
 							onclick={() => onremove(chip.tag)}
 							aria-label="Remove #{chip.tag}"
-							class={['min-h-8 px-2 hover:text-danger', LOOK[on].note]}
+							class={['min-h-8 px-2', LOOK[on].remove]}
 						>
 							×
 						</button>
