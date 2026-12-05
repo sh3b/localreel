@@ -4,7 +4,7 @@ import { withTimeout } from '#lib/api/timeout.ts';
 
 export type QueueServer = {
 	queue: (signal: AbortSignal) => Promise<QueuePage>;
-	submit: (urls: string[], signal: AbortSignal) => Promise<SubmitResult[]>;
+	submit: (urls: string[], tags: string[], signal: AbortSignal) => Promise<SubmitResult[]>;
 	retry: (id: string, signal: AbortSignal) => Promise<void>;
 	retryAll: (signal: AbortSignal) => Promise<void>;
 	remove: (id: string, signal: AbortSignal) => Promise<void>;
@@ -23,9 +23,9 @@ const fromApi: QueueServer = {
 		if (error || !data) throw new Error('The server did not answer.');
 		return data;
 	},
-	async submit(urls, signal) {
+	async submit(urls, tags, signal) {
 		const { data, error } = await api.POST('/api/videos/batch', {
-			body: { urls, tags: [] },
+			body: { urls, tags },
 			signal
 		});
 		if (error || !data) throw new Error('The server did not answer.');
@@ -120,11 +120,13 @@ export class AddQueue {
 	}
 
 	// The result for each link, or null when the links could not be sent.
-	async send(urls: string[]): Promise<SubmitResult[] | null> {
+	// `tags` go to every link: a new one is saved with them, one saved already
+	// gets them added.
+	async send(urls: string[], tags: string[]): Promise<SubmitResult[] | null> {
 		this.sending = true;
 		this.sendFailed = false;
 		try {
-			const results = await withTimeout((signal) => this.#server.submit(urls, signal));
+			const results = await withTimeout((signal) => this.#server.submit(urls, tags, signal));
 			void this.refresh();
 			return results;
 		} catch {

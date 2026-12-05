@@ -32,6 +32,15 @@
 		onclose
 	}: Props = $props();
 
+	let box = $state<ReturnType<typeof TagBox>>();
+
+	// A tag still typed is taken, as a form's send takes its text; esc and a
+	// click elsewhere drop it.
+	function done() {
+		box?.takeTyped();
+		onclose();
+	}
+
 	const NOTE = { page: 'text-faint', media: 'text-on-media-muted' } as const;
 </script>
 
@@ -43,13 +52,14 @@
 		<p class={NOTE[on]}>Your tags could not be loaded; only the site's are suggested.</p>
 	{/if}
 	<p class={['hidden keyboard:block', NOTE[on]]}>
-		<kbd>enter</kbd> adds · <kbd>backspace</kbd> removes the last · <kbd>esc</kbd> done
+		<kbd>enter</kbd> adds · <kbd>backspace</kbd> removes the last · <kbd>esc</kbd> closes
 	</p>
 	<!-- Last, so "done" lines up with the player buttons, which align to the
 	     bottom; beside the box, where the floating suggestions never cover it,
 	     at its bottom edge as the box grows with the tags in it. -->
 	<div class="flex items-end gap-2">
 		<TagBox
+			bind:this={box}
 			label="Add a tag"
 			chips={video.tags.map((tag) => ({ tag, note: null }))}
 			chipsLabel="This video's tags"
@@ -63,6 +73,6 @@
 			{onremove}
 			{onclose}
 		/>
-		<button type="button" class={controlButton} onclick={onclose}>done</button>
+		<button type="button" class={controlButton} onclick={done}>done</button>
 	</div>
 </Editor>
