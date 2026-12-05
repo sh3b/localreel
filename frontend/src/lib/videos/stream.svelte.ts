@@ -1,18 +1,6 @@
-import {
-	api,
-	type VideoCard,
-	type VideoPage,
-	type VideoSort,
-	type VideoSource
-} from '#lib/api/client.ts';
+import { api, type VideoCard, type VideoPage } from '#lib/api/client.ts';
 import { withTimeout } from '#lib/api/timeout.ts';
-
-// The same id on another site is someone else. `name` is null from an address.
-export type Uploader = { source: VideoSource; uploader_id: string; name: string | null };
-
-// Which videos the stream shows, and in what order: everyone's, or one
-// uploader's.
-export type VideoList = { sort: VideoSort; uploader: Uploader | null };
+import { ALL_VIDEOS, listQuery, type VideoList } from '#lib/videos/list.ts';
 
 // `after` pages forward and `before` back; at most one of them is set.
 export type PageRequest = VideoList & {
@@ -40,15 +28,9 @@ const VIDEO_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
 const NEAR = 3;
 
 const fromApi: StreamServer = {
-	async page({ sort, uploader, after, before, limit }, signal) {
-		const query = {
-			sort,
-			after,
-			before,
-			limit,
-			source: uploader?.source ?? null,
-			uploader_id: uploader?.uploader_id ?? null
-		};
+	async page(request, signal) {
+		const { sort, after, before, limit } = request;
+		const query = { sort, after, before, limit, ...listQuery(request) };
 		const { data, error } = await api.GET('/api/videos', {
 			params: { query },
 			signal
@@ -82,12 +64,12 @@ const fromApi: StreamServer = {
 	}
 };
 
-// The ready videos, all or one uploader's, in the chosen order, and the Feed's
-// place in them. One shared instance, `stream`, so the Feed keeps its place
+// The ready videos of a list (`VideoList`: an order, and maybe an uploader or
+// tags), and the Feed's place in them. One shared instance, `stream`, so the Feed keeps its place
 // when it is left and opened again.
 export class VideoStream {
 	items = $state<VideoCard[]>([]);
-	list = $state<VideoList>({ sort: 'newest', uploader: null });
+	list = $state<VideoList>({ ...ALL_VIDEOS });
 	position = $state(0);
 	complete = $state(false);
 	// The list runs from the first video, so nothing comes before it. False
@@ -205,7 +187,10 @@ export class VideoStream {
 			this.#started &&
 			this.list.sort === list.sort &&
 			this.list.uploader?.source === list.uploader?.source &&
-			this.list.uploader?.uploader_id === list.uploader?.uploader_id
+			this.list.uploader?.uploader_id === list.uploader?.uploader_id &&
+			this.list.untagged === list.untagged &&
+			this.list.tags.length === list.tags.length &&
+			this.list.tags.every((tag, index) => tag === list.tags[index])
 		);
 	}
 

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { VideoCard, VideoPage } from '#lib/api/client.ts';
-import { VideoStream, type PageRequest, type Uploader, type VideoList } from './stream.svelte.ts';
+import { ALL_VIDEOS, type Uploader, type VideoList } from '#lib/videos/list.ts';
+import { VideoStream, type PageRequest } from './stream.svelte.ts';
 
 // A video's id is a UUID; the number is its last part.
 function id(n: number): string {
@@ -85,8 +86,8 @@ const renamed = {
 		Promise.resolve({ items: [{ ...card(1), uploader: 'Jawed Karim' }], next_cursor: null })
 };
 
-const NEWEST: VideoList = { sort: 'newest', uploader: null };
-const OLDEST: VideoList = { sort: 'oldest', uploader: null };
+const NEWEST: VideoList = ALL_VIDEOS;
+const OLDEST: VideoList = { ...ALL_VIDEOS, sort: 'oldest' };
 
 describe('VideoStream', () => {
 	afterEach(() => {
@@ -683,5 +684,25 @@ describe('VideoStream', () => {
 
 		expect(stream.items[1].tags).toEqual(['baking', 'cooking']);
 		expect(stream.tagChangeFailed).toBe(true);
+	});
+
+	it('asks only for the videos carrying the tags of its list', async () => {
+		const server = fakeServer(3);
+		const stream = new VideoStream(server);
+
+		await stream.restart({ ...NEWEST, tags: ['cooking'] });
+
+		expect(server.requests.at(-1)).toMatchObject({ tags: ['cooking'], untagged: false });
+	});
+
+	it('opens a list with other tags as another list', async () => {
+		const stream = new VideoStream(fakeServer(30));
+		await stream.restart({ ...NEWEST, tags: ['cooking'] });
+
+		await stream.open({ ...NEWEST, tags: ['cooking', 'pasta'] });
+		expect(stream.list.tags).toEqual(['cooking', 'pasta']);
+
+		await stream.open({ ...NEWEST, tags: ['baking', 'pasta'] });
+		expect(stream.list.tags).toEqual(['baking', 'pasta']);
 	});
 });

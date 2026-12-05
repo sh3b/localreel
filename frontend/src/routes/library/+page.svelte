@@ -4,14 +4,18 @@
 	import { controlButton, primaryButton } from '#lib/components/buttons.ts';
 	import SortSwitch from '#lib/components/library/SortSwitch.svelte';
 	import TileContent from '#lib/components/library/TileContent.svelte';
-	import NoVideosByUploader from '#lib/components/NoVideosByUploader.svelte';
+	import NoVideosInFilter from '#lib/components/NoVideosInFilter.svelte';
 	import RemoveVideoDialog from '#lib/components/RemoveVideoDialog.svelte';
 	import StatePanel from '#lib/components/StatePanel.svelte';
+	import TagBox from '#lib/components/TagBox.svelte';
 	import { isTyping } from '#lib/shell/keyboard.ts';
 	import { shell } from '#lib/shell/shell.svelte.ts';
+	import { TagList } from '#lib/tags/list.svelte.ts';
+	import { suggestFilter } from '#lib/tags/tags.ts';
 	import { listFrom, listParams } from '#lib/videos/address.ts';
 	import { titleOf, uploaderOf } from '#lib/videos/format.ts';
 	import { gridMove } from '#lib/videos/grid.ts';
+	import { ALL_VIDEOS, isFiltered, type VideoList } from '#lib/videos/list.ts';
 	import { stream } from '#lib/videos/stream.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -24,6 +28,10 @@
 	const tiles: HTMLElement[] = [];
 	// The video waiting for "remove" to be confirmed.
 	let confirming = $state<VideoCard | null>(null);
+	// The tag filter's box is open under the bar.
+	let filtering = $state(false);
+	let filterBox = $state<ReturnType<typeof TagBox>>();
+	const tagList = new TagList();
 
 	onMount(() => {
 		void openList().then(async () => {
@@ -64,15 +72,22 @@
 			{ keys: 'arrows', action: 'move' },
 			{ keys: 'enter', action: 'open in feed' },
 			{ keys: 's', action: 'change order' },
+			{ keys: '/', action: 'filter by tag' },
 			...(stream.list.uploader ? [{ keys: 'u', action: 'every uploader' }] : []),
 			{ keys: 'x', action: 'remove' }
 		];
 	});
 
+	// The counts of the list shown: for the top bar and the filter's suggestions.
 	$effect(() => {
-		const count = stream.items.length;
-		shell.status =
-			count > 0 ? `${count}${stream.complete ? '' : '+'} videos ${stream.list.sort}` : '';
+		void tagList.load($state.snapshot(stream.list));
+	});
+
+	$effect(() => {
+		const { videos, untagged } = tagList;
+		const ofThem = untagged > 0 ? ` · ${untagged} untagged` : '';
+		const noun = videos === 1 ? 'video' : 'videos';
+		shell.status = videos > 0 ? `${videos} ${noun}${ofThem} · ${stream.list.sort}` : '';
 	});
 
 	// `root` is the scrolling box: measured from the window, the margin would
@@ -96,19 +111,43 @@
 		void goto(resolve('/'));
 	}
 
-	function changeOrder(sort: VideoSort) {
+	// Every change of order or filter starts at the first tile.
+	function show(list: VideoList) {
 		focused = 0;
-		void stream.restart({ ...stream.list, sort });
+		void stream.restart(list);
+	}
+
+	function changeOrder(sort: VideoSort) {
+		show({ ...stream.list, sort });
 	}
 
 	function showEveryone() {
-		focused = 0;
-		void stream.restart({ ...stream.list, uploader: null });
+		show({ ...stream.list, uploader: null });
+	}
+
+	function filterBy(tag: string) {
+		show({ ...stream.list, tags: [...stream.list.tags, tag].sort(), untagged: false });
+	}
+
+	function unfilter(tag: string) {
+		show({ ...stream.list, tags: stream.list.tags.filter((other) => other !== tag) });
+	}
+
+	function showUntagged() {
+		filtering = false;
+		show({ ...stream.list, tags: [], untagged: true });
+	}
+
+	async function openFilter() {
+		filtering = true;
+		await tick();
+		filterBox?.focus();
 	}
 
 	async function removeConfirmed(id: string) {
 		confirming = null;
 		await stream.remove(id);
+		void tagList.load($state.snapshot(stream.list));
 		// Stay on the tile that moved into this place, or the last one.
 		focused = Math.max(0, Math.min(focused, stream.items.length - 1));
 		await tick();
@@ -132,6 +171,11 @@
 		if (event.key === 'u' && stream.list.uploader) {
 			event.preventDefault();
 			showEveryone();
+			return;
+		}
+		if (event.key === '/') {
+			event.preventDefault();
+			void openFilter();
 			return;
 		}
 		if (!grid?.contains(document.activeElement)) {
@@ -161,7 +205,9 @@
 <svelte:window {onkeydown} />
 
 <div class="flex h-full flex-col">
-	<div class="flex h-bar shrink-0 items-center gap-3 border-b border-line px-4">
+	<div
+		class="flex h-bar shrink-0 items-center gap-3 overflow-x-auto border-b border-line px-4 whitespace-nowrap"
+	>
 		<span class="text-accent" aria-hidden="true">&gt;</span>
 		{#if stream.list.uploader}
 			<span class="text-faint">by:</span>
@@ -178,12 +224,72 @@
 				</button>
 			</span>
 		{/if}
+		{#each stream.list.tags as tag (tag)}
+			<span class="flex items-center gap-1">
+				<span class="text-faint">tag:</span>
+				<span class="text-accent">{tag}</span>
+				<button
+					type="button"
+					onclick={() => unfilter(tag)}
+					aria-label="Stop filtering by #{tag}"
+					title="Stop filtering by #{tag}"
+					class="px-2 py-1 text-faint hover:text-fg"
+				>
+					×
+				</button>
+			</span>
+		{/each}
+		{#if stream.list.untagged}
+			<span class="flex items-center gap-1">
+				<span class="text-accent">untagged</span>
+				<button
+					type="button"
+					onclick={() => show({ ...stream.list, untagged: false })}
+					aria-label="Show the tagged videos too"
+					title="Show the tagged videos too"
+					class="px-2 py-1 text-faint hover:text-fg"
+				>
+					×
+				</button>
+			</span>
+		{/if}
+		<button
+			type="button"
+			onclick={openFilter}
+			aria-expanded={filtering}
+			class="py-1 text-faint hover:text-fg"
+		>
+			<kbd>/</kbd> filter
+		</button>
 		<span class="text-faint">sort:</span>
 		<SortSwitch value={stream.list.sort} onchange={changeOrder} />
 		{#if stream.removeFailed}
 			<p class="ml-auto truncate text-danger">The video could not be removed; try again.</p>
 		{/if}
 	</div>
+
+	{#if filtering}
+		<div class="flex flex-col gap-2 border-b border-line p-3 md:max-w-md">
+			{#if stream.list.tags.length === 0 && !stream.list.untagged && tagList.untagged > 0}
+				<button type="button" class={[controlButton, 'self-start']} onclick={showUntagged}>
+					untagged ({tagList.untagged})
+				</button>
+			{/if}
+			<TagBox
+				bind:this={filterBox}
+				label="Filter by tag"
+				suggest={(typed) => suggestFilter(typed, tagList.tags, stream.list.tags)}
+				taken={stream.list.tags}
+				create={false}
+				ontake={filterBy}
+				onbackspace={() => {
+					const last = stream.list.tags.at(-1);
+					if (last) unfilter(last);
+				}}
+				onclose={() => (filtering = false)}
+			/>
+		</div>
+	{/if}
 
 	<div bind:this={scroller} class="min-h-0 flex-1 overflow-y-auto">
 		{#if stream.items.length === 0}
@@ -196,8 +302,8 @@
 						</button>
 					{/snippet}
 				</StatePanel>
-			{:else if stream.complete && stream.list.uploader}
-				<NoVideosByUploader onshowall={showEveryone} />
+			{:else if stream.complete && isFiltered(stream.list)}
+				<NoVideosInFilter onshowall={() => show({ ...ALL_VIDEOS, sort: stream.list.sort })} />
 			{:else if stream.complete}
 				<StatePanel title="Your library is empty.">
 					Videos you add show up here once they are ready to play.

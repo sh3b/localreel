@@ -73,8 +73,8 @@
 			!suggestions.some((suggestion) => suggestion.tag === typed)
 	);
 	const rows = $derived([
-		...suggestions.map(({ tag, fromSite }) => ({ tag, fromSite, isNew: false })),
-		...(offerNew && typed !== null ? [{ tag: typed, fromSite: false, isNew: true }] : [])
+		...suggestions.map(({ tag, note }) => ({ tag, note, isNew: false })),
+		...(offerNew && typed !== null ? [{ tag: typed, note: null, isNew: true }] : [])
 	]);
 	const active = $derived(Math.min(highlighted, rows.length - 1));
 	const invalid = $derived(text.trim() !== '' && typed === null);
@@ -90,6 +90,11 @@
 	onMount(() => {
 		if (input?.offsetParent) input.focus();
 	});
+
+	// For a page that opens the box by a key while it is already there.
+	export function focus() {
+		input?.focus();
+	}
 
 	function take(tag: string) {
 		ontake(tag);
@@ -169,9 +174,9 @@
 						]}
 					>
 						<span class="min-w-0">{row.isNew ? `create #${row.tag}` : `#${row.tag}`}</span>
-						{#if row.fromSite}
+						{#if row.note}
 							<span class={['ml-auto shrink-0 text-caption whitespace-nowrap', LOOK[on].note]}>
-								source
+								{row.note}
 							</span>
 						{/if}
 					</button>

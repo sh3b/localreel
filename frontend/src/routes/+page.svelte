@@ -8,7 +8,7 @@
 	import TagEditor from '#lib/components/feed/TagEditor.svelte';
 	import VideoDetails from '#lib/components/feed/VideoDetails.svelte';
 	import VideoOverlay from '#lib/components/feed/VideoOverlay.svelte';
-	import NoVideosByUploader from '#lib/components/NoVideosByUploader.svelte';
+	import NoVideosInFilter from '#lib/components/NoVideosInFilter.svelte';
 	import RemoveVideoDialog from '#lib/components/RemoveVideoDialog.svelte';
 	import StatePanel from '#lib/components/StatePanel.svelte';
 	import { isTyping } from '#lib/shell/keyboard.ts';
@@ -16,8 +16,9 @@
 	import { TagList } from '#lib/tags/list.svelte.ts';
 	import { listFrom, listParams } from '#lib/videos/address.ts';
 	import { shapeOf, uploaderOf } from '#lib/videos/format.ts';
+	import { ALL_VIDEOS, isFiltered, type Uploader } from '#lib/videos/list.ts';
 	import { readSoundOn, saveSoundOn } from '#lib/videos/sound.ts';
-	import { stream, type Uploader } from '#lib/videos/stream.svelte.ts';
+	import { stream } from '#lib/videos/stream.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { navigating } from '$app/state';
@@ -97,9 +98,13 @@
 		};
 	});
 
-	// While one uploader's videos play, the top bar says whose.
+	// While a filtered list plays, the top bar says which.
 	$effect(() => {
-		shell.status = stream.list.uploader ? `by ${uploaderOf(stream.uploaderName)}` : '';
+		const { uploader, tags, untagged } = stream.list;
+		const parts = tags.map((tag) => `#${tag}`);
+		if (uploader) parts.unshift(`by ${uploaderOf(stream.uploaderName)}`);
+		if (untagged) parts.push('untagged');
+		shell.status = parts.join(' · ');
 	});
 
 	// Without a video in the address, the Feed shows what it showed last.
@@ -180,8 +185,8 @@
 		void goto(resolve(`/library?${listParams(list)}`));
 	}
 
-	function showEveryone() {
-		void stream.restart({ ...stream.list, uploader: null });
+	function showAll() {
+		void stream.restart({ ...ALL_VIDEOS, sort: stream.list.sort });
 	}
 
 	function togglePlay() {
@@ -206,7 +211,7 @@
 	// Your tags are loaded each time, so a tag made meanwhile is suggested.
 	function editTags() {
 		tagging = true;
-		void tagList.load();
+		void tagList.load(null);
 	}
 
 	function toggleTags() {
@@ -313,8 +318,8 @@
 				<button type="button" class={primaryButton} onclick={tryAgain}> try again </button>
 			{/snippet}
 		</StatePanel>
-	{:else if stream.complete && stream.list.uploader}
-		<NoVideosByUploader onshowall={showEveryone} />
+	{:else if stream.complete && isFiltered(stream.list)}
+		<NoVideosInFilter onshowall={showAll} />
 	{:else if stream.complete}
 		<StatePanel title="Nothing here yet. Paste a link and it will be kept on your own disk.">
 			Videos show up here once they are downloaded and ready to play.

@@ -7,7 +7,7 @@
 	let { onshowall }: Props = $props();
 </script>
 
-<StatePanel title="No videos by this uploader are left.">
+<StatePanel title="No videos match this filter.">
 	The others are still in your library.
 	{#snippet actions()}
 		<button type="button" class={primaryButton} onclick={onshowall}>show all videos</button>
