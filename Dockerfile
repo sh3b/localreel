@@ -31,7 +31,7 @@ COPY --from=denoland/deno:bin-2.9.8@sha256:b507583d3c68ba69f3ed2ce5969ae5b8b70f4
 # stopped download leaves behind.
 # nginx: serves the UI and the videos, and passes /api on to the API.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg tini nginx \
+    && apt-get install -y --no-install-recommends ffmpeg tini nginx wget \
     && rm -rf /var/lib/apt/lists/*
 COPY docker/nginx.conf /etc/nginx/nginx.conf
 
@@ -54,6 +54,11 @@ COPY docker/start.sh ./
 COPY --from=ui /ui/build ./ui
 
 EXPOSE 8080
+
+# Docker labels the container unhealthy when /api/health fails; it doesn't
+# restart it.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+    CMD ["wget", "-q", "-O", "/dev/null", "-T", "4", "http://127.0.0.1:8080/api/health"]
 
 ENTRYPOINT ["tini", "--"]
 CMD ["./start.sh"]
