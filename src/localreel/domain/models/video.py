@@ -135,9 +135,10 @@ class Video:
         self.error = reason
         self.events.append(VideoFailed(video_id=self.id))
 
-    def _transition(self, expected: VideoStatus, to: VideoStatus) -> None:
-        if self.status is not expected:
+    def _transition(self, from_status: VideoStatus, to_status: VideoStatus) -> None:
+        if self.status is not from_status:
             raise InvalidStatusTransition(
-                f"Video {self.id} is {self.status}, expected {expected}; cannot become {to}"
+                f"Video {self.id} is {self.status}, expected {from_status}; "
+                f"cannot become {to_status}"
             )
-        self.status = to
+        self.status = to_status
