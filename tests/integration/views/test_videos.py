@@ -1,4 +1,5 @@
 from collections.abc import Iterable
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid7
 
 from sqlalchemy.orm import Session
@@ -15,7 +16,7 @@ from localreel.views.dtos import (
     VideoSort,
 )
 from localreel.views.videos import VideoView
-from tests.factories import SourceMetadataFactory, VideoFactory
+from tests.factories import STARTED, SourceMetadataFactory, VideoFactory
 
 
 class TestListVideos:
@@ -67,7 +68,7 @@ class TestListVideos:
         repository.add(VideoFactory.build(source_url="https://youtu.be/dQw4w9WgXcQ"))
         downloading = VideoFactory.build(source_url="https://youtu.be/9bZkp7q19f0")
         repository.add(downloading)
-        downloading.start_download()
+        downloading.start_download(at=STARTED)
         repository.save(downloading)
         session.commit()
 
@@ -449,7 +450,7 @@ class TestListVideos:
         video = VideoFactory.build(source_url=source_url)
         video.add_tags(tags)
         repository.add(video)
-        video.start_download()
+        video.start_download(at=STARTED)
         video.mark_ready(
             file_path=f"{video.id}.webm",
             thumbnail_path=f"{video.id}.webp" if thumbnail else None,
@@ -536,6 +537,21 @@ class TestTagCounts:
 
 
 class TestListQueue:
+    def test_says_how_long_the_download_has_been_running(
+        self, session: Session, video_view: VideoView
+    ) -> None:
+        repository = PostgresVideoRepository(session)
+        video = VideoFactory.build()
+        repository.add(video)
+        video.start_download(at=datetime.now(UTC) - timedelta(minutes=14))
+        repository.save(video)
+        session.commit()
+
+        [item] = video_view.list_queue(limit=24).items
+
+        assert item.downloading_for_sec is not None
+        assert 14 * 60 <= item.downloading_for_sec <= 14 * 60 + 5
+
     def test_lists_downloading_then_failed_then_waiting_and_counts_them(
         self, session: Session, video_view: VideoView
     ) -> None:
@@ -547,7 +563,7 @@ class TestListQueue:
         for video in (pending, downloading, failed, ready):
             repository.add(video)
         for video in (downloading, failed, ready):
-            video.start_download()
+            video.start_download(at=STARTED)
         failed.mark_failed("Video unavailable")
         ready.mark_ready(
             file_path="a.webm",
@@ -565,6 +581,12 @@ class TestListQueue:
             (downloading.id, VideoStatus.DOWNLOADING),
             (failed.id, VideoStatus.FAILED),
             (pending.id, VideoStatus.PENDING),
+        ]
+        # Only the download in progress says for how long.
+        assert [item.downloading_for_sec is not None for item in items] == [
+            True,
+            False,
+            False,
         ]
         assert items[1].source_url == "https://youtu.be/9bZkp7q19f0"
         assert items[1].error == "Video unavailable"
@@ -622,7 +644,7 @@ class TestListQueue:
         repository = PostgresVideoRepository(session)
         video = VideoFactory.build(source_url=source_url)
         repository.add(video)
-        video.start_download()
+        video.start_download(at=STARTED)
         video.mark_failed("Video unavailable")
         repository.save(video)
         session.commit()
@@ -636,7 +658,7 @@ class TestSavedLinks:
         repository = PostgresVideoRepository(session)
         video = VideoFactory.build(source_url="https://youtu.be/jNQXAC9IVRw")
         repository.add(video)
-        video.start_download()
+        video.start_download(at=STARTED)
         video.mark_failed("Video unavailable")
         repository.save(video)
         session.commit()

@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { formatDate, formatDuration, shapeOf, titleOf, uploaderOf, webPageUrl } from './format.ts';
+import {
+	formatDate,
+	formatDuration,
+	formatElapsed,
+	shapeOf,
+	titleOf,
+	uploaderOf,
+	webPageUrl
+} from './format.ts';
 
 describe('shapeOf', () => {
 	it('tells portrait, landscape and square apart', () => {
@@ -65,5 +73,20 @@ describe('uploaderOf', () => {
 
 	it('names an uploader without a name', () => {
 		expect(uploaderOf(null)).toBe('this uploader');
+	});
+});
+
+describe('formatElapsed', () => {
+	it('says how long in words, without seconds from an hour on', () => {
+		expect(formatElapsed(20)).toBe('20 seconds');
+		expect(formatElapsed(70)).toBe('1 minute, 10 seconds');
+		expect(formatElapsed(845)).toBe('14 minutes, 5 seconds');
+		expect(formatElapsed(4805)).toBe('1 hour, 20 minutes');
+		expect(formatElapsed(14 * 3600)).toBe('14 hours');
+	});
+
+	it('says no time for none, or a start a little ahead of the clock', () => {
+		expect(formatElapsed(0)).toBe('0 seconds');
+		expect(formatElapsed(-2)).toBe('0 seconds');
 	});
 });

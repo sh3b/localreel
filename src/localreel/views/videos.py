@@ -242,6 +242,9 @@ class VideoView:
                 VideoORM.source_url,
                 VideoORM.error,
                 VideoORM.created_at,
+                func.extract("epoch", func.now() - VideoORM.download_started_at).label(
+                    "downloading_for"
+                ),
                 total(VideoStatus.PENDING).label("pending"),
                 total(VideoStatus.DOWNLOADING).label("downloading"),
                 total(VideoStatus.FAILED).label("failed"),
@@ -265,6 +268,12 @@ class VideoView:
                 source_url=row.source_url,
                 error=row.error,
                 saved_at=row.created_at,
+                # The worker's clock set the start: never below zero.
+                downloading_for_sec=(
+                    max(0, round(row.downloading_for))
+                    if row.downloading_for is not None
+                    else None
+                ),
             )
             for row in rows
         ]

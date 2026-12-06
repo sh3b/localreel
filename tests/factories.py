@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid7
 
@@ -5,6 +6,9 @@ import factory
 
 from localreel.domain.models.video import Video
 from localreel.domain.value_objects import SourceMetadata, SourceURL
+
+# When a test's download starts: any fixed time.
+STARTED = datetime(2026, 11, 1, 12, 0, tzinfo=UTC)
 
 
 class VideoFactory(factory.Factory[Video]):

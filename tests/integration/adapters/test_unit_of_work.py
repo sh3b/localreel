@@ -8,7 +8,7 @@ from localreel.adapters.orm import VideoORM
 from localreel.containers import Container
 from localreel.domain.events import VideoFailed
 from localreel.domain.value_objects import VideoStatus
-from tests.factories import VideoFactory
+from tests.factories import STARTED, VideoFactory
 
 LONG_AGO = datetime(2000, 1, 1, tzinfo=UTC)
 
@@ -45,7 +45,7 @@ class TestPostgresUnitOfWork:
             uow.videos.add(video)
 
         with container.uow() as uow:
-            uow.videos.get(video.id, lock=True).start_download()
+            uow.videos.get(video.id, lock=True).start_download(at=STARTED)
 
         with session_factory() as session:
             row = session.get(VideoORM, video.id)
@@ -61,7 +61,7 @@ class TestPostgresUnitOfWork:
             uow.videos.add(video)
 
         with container.uow() as uow:
-            uow.videos.get(video.id, lock=True).start_download()
+            uow.videos.get(video.id, lock=True).start_download(at=STARTED)
             again = uow.videos.get(video.id, lock=True)
 
             assert again.status is VideoStatus.DOWNLOADING
@@ -78,7 +78,7 @@ class TestPostgresUnitOfWork:
 
         with container.uow() as uow:
             uow.videos.add(video)
-            video.start_download()
+            video.start_download(at=STARTED)
 
         with session_factory() as session:
             row = session.get(VideoORM, video.id)
@@ -94,7 +94,7 @@ class TestPostgresUnitOfWork:
 
         with container.uow()(commit=False) as uow:
             loaded = uow.videos.get(video.id, lock=True)
-            loaded.start_download()
+            loaded.start_download(at=STARTED)
             loaded.mark_failed("Video unavailable")
 
             assert uow.collect_events() == [VideoFailed(video.id)]
@@ -118,7 +118,7 @@ class TestPostgresUnitOfWork:
         video_id = self._added_long_ago(container, session_factory)
 
         with container.uow() as uow:
-            uow.videos.get(video_id, lock=True).start_download()
+            uow.videos.get(video_id, lock=True).start_download(at=STARTED)
 
         with session_factory() as session:
             row = session.get_one(VideoORM, video_id)
