@@ -31,6 +31,7 @@ from localreel.service_layer.handlers.commands import (
 from localreel.service_layer.handlers.events import DiscardFilesHandler
 from localreel.service_layer.message_bus import MessageBus
 from localreel.settings import Settings
+from localreel.views.health import HealthView
 from localreel.views.videos import VideoView
 
 
@@ -80,3 +81,4 @@ class Container(containers.DeclarativeContainer):
         DownloadService, uow=uow, message_bus=message_bus, downloader=downloader
     )
     video_view = providers.Factory(VideoView, session_factory=session_factory)
+    health_view = providers.Factory(HealthView, session_factory=session_factory)

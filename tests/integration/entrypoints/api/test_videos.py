@@ -9,7 +9,7 @@ from localreel.adapters.orm import VideoORM
 from localreel.adapters.repository import PostgresVideoRepository
 from localreel.domain.models.video import Video
 from localreel.domain.value_objects import SourceMetadata, VideoStatus
-from tests.factories import SourceMetadataFactory, VideoFactory
+from tests.factories import STARTED, SourceMetadataFactory, VideoFactory
 
 
 class TestSubmitURL:
@@ -127,7 +127,7 @@ class TestSubmitURLs:
         repository = PostgresVideoRepository(session)
         repository.add(video)
         if status is not VideoStatus.PENDING:
-            video.start_download()
+            video.start_download(at=STARTED)
         if status is VideoStatus.READY:
             video.mark_ready(
                 file_path="a.webm",
@@ -255,7 +255,7 @@ class TestRetryVideo:
         repository = PostgresVideoRepository(session)
         video = VideoFactory.build()
         repository.add(video)
-        video.start_download()
+        video.start_download(at=STARTED)
         video.mark_failed("Video unavailable")
         repository.save(video)
         session.commit()
@@ -302,7 +302,7 @@ class TestRetryFailedVideos:
         for video in videos:
             repository.add(video)
         for video in videos[:2]:
-            video.start_download()
+            video.start_download(at=STARTED)
             video.mark_failed("Video unavailable")
             repository.save(video)
         session.commit()
@@ -326,7 +326,7 @@ class TestRetryFailedVideos:
         failed = VideoFactory.build(source_url="https://youtu.be/dQw4w9WgXcQ")
         for video in (retried, failed):
             repository.add(video)
-        failed.start_download()
+        failed.start_download(at=STARTED)
         failed.mark_failed("Video unavailable")
         repository.save(failed)
         session.commit()
@@ -354,7 +354,7 @@ class TestRemoveVideo:
         repository = PostgresVideoRepository(session)
         video = VideoFactory.build()
         repository.add(video)
-        video.start_download()
+        video.start_download(at=STARTED)
         video.mark_failed("Video unavailable")
         repository.save(video)
         session.commit()
@@ -391,7 +391,7 @@ class TestRemoveVideo:
         repository = PostgresVideoRepository(session)
         video = VideoFactory.build()
         repository.add(video)
-        video.start_download()
+        video.start_download(at=STARTED)
         repository.save(video)
         session.commit()
 
@@ -411,7 +411,7 @@ class TestListQueue:
         repository = PostgresVideoRepository(session)
         video = VideoFactory.build()
         repository.add(video)
-        video.start_download()
+        video.start_download(at=STARTED)
         video.mark_failed("Video unavailable")
         repository.save(video)
         session.commit()
@@ -593,7 +593,7 @@ class TestListVideos:
         repository = PostgresVideoRepository(session)
         video = VideoFactory.build(source_url=source_url)
         repository.add(video)
-        video.start_download()
+        video.start_download(at=STARTED)
         video.mark_ready(
             file_path=f"{video.id}.webm",
             thumbnail_path=f"{video.id}.webp",

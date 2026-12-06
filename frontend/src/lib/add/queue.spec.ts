@@ -8,7 +8,8 @@ function item(id: string, status: QueueItem['status']): QueueItem {
 		status,
 		source_url: `https://youtu.be/${id}`,
 		error: status === 'FAILED' ? 'HTTP 403' : null,
-		saved_at: '2026-11-01T00:00:00Z'
+		saved_at: '2026-11-01T00:00:00Z',
+		downloading_for_sec: status === 'DOWNLOADING' ? 60 : null
 	};
 }
 

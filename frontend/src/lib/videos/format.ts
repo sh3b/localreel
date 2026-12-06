@@ -19,6 +19,21 @@ export function formatDuration(seconds: number | null): string {
 	return `${hours}:${String(minutes).padStart(2, '0')}:${secs}`;
 }
 
+const elapsedFormat = new Intl.DurationFormat('en', { style: 'long' });
+// Zero units are left out, so zero alone would be blank.
+const secondsFormat = new Intl.DurationFormat('en', { style: 'long', secondsDisplay: 'always' });
+
+// How long something has run, in words: "1 minute, 10 seconds". From an hour
+// on, no seconds: "1 hour, 20 minutes". A video's own length is formatDuration.
+export function formatElapsed(seconds: number): string {
+	const whole = Math.max(0, Math.round(seconds));
+	const hours = Math.floor(whole / 3600);
+	const minutes = Math.floor((whole % 3600) / 60);
+	if (hours > 0) return elapsedFormat.format({ hours, minutes });
+	if (whole < 60) return secondsFormat.format({ seconds: whole });
+	return elapsedFormat.format({ minutes, seconds: whole % 60 });
+}
+
 const dateFormat = new Intl.DateTimeFormat('en-GB', {
 	day: 'numeric',
 	month: 'short',

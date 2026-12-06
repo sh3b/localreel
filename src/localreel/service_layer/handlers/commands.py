@@ -1,4 +1,5 @@
 import logging
+from datetime import UTC, datetime
 
 from localreel.domain.commands import (
     ChangeTags,
@@ -39,7 +40,7 @@ class StartDownloadHandler:
 
     def __call__(self, cmd: StartDownload) -> None:
         video = self._uow.videos.get(cmd.video_id, lock=True)
-        video.start_download()
+        video.start_download(at=datetime.now(UTC))
         logger.info(
             "video %s from %s is downloading, attempt %s",
             video.id,

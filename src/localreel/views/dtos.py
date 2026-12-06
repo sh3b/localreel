@@ -60,6 +60,9 @@ class QueueItem(BaseModel):
     source_url: str
     error: str | None
     saved_at: datetime
+    # While downloading: for how long, counted on the server, not by the
+    # browser's clock. A stuck or very long download shows here.
+    downloading_for_sec: int | None
 
 
 class QueueTotals(BaseModel):
@@ -77,3 +80,8 @@ class SavedLink(BaseModel):
     id: UUID
     status: VideoStatus
     error: str | None
+
+
+class Health(BaseModel):
+    status: Literal["ok", "unhealthy"]
+    database: Literal["ok", "unreachable"]
