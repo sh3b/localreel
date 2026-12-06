@@ -658,6 +658,17 @@
             "type": "string",
             "format": "date-time",
             "title": "Saved At"
+          },
+          "downloading_for_sec": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Downloading For Sec"
           }
         },
         "type": "object",
@@ -666,7 +677,8 @@
           "status",
           "source_url",
           "error",
-          "saved_at"
+          "saved_at",
+          "downloading_for_sec"
         ],
         "title": "QueueItem"
       },

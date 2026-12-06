@@ -1,4 +1,5 @@
 from collections.abc import Iterable
+from datetime import datetime
 from typing import ClassVar
 from uuid import UUID
 
@@ -35,6 +36,7 @@ class Video:
         source_metadata: SourceMetadata | None,
         error: str | None,
         tags: frozenset[Tag],
+        download_started_at: datetime | None,
     ) -> None:
         self.id = id
         self.source = source
@@ -47,6 +49,7 @@ class Video:
         self.source_metadata = source_metadata
         self.error = error
         self.tags = tags
+        self.download_started_at = download_started_at
 
         self.purged = False
         self.events: list[Event] = []
@@ -65,13 +68,15 @@ class Video:
             source_metadata=None,
             error=None,
             tags=frozenset(),
+            download_started_at=None,
         )
         video.add_tags(tags)
         return video
 
-    def start_download(self) -> None:
+    def start_download(self, *, at: datetime) -> None:
         self._transition(VideoStatus.PENDING, VideoStatus.DOWNLOADING)
         self.attempts += 1
+        self.download_started_at = at
 
     def mark_ready(
         self,
@@ -80,7 +85,7 @@ class Video:
         thumbnail_path: str | None,
         metadata: SourceMetadata,
     ) -> None:
-        self._transition(VideoStatus.DOWNLOADING, VideoStatus.READY)
+        self._end_download(VideoStatus.READY)
         self.file_path = file_path
         self.thumbnail_path = thumbnail_path
         self.source_metadata = metadata
@@ -92,7 +97,7 @@ class Video:
         if self.attempts >= self._MAX_ATTEMPTS:
             self._fail(f"Download interrupted {self.attempts} times")
             return
-        self._transition(VideoStatus.DOWNLOADING, VideoStatus.PENDING)
+        self._end_download(VideoStatus.PENDING)
 
     def retry(self) -> None:
         self._transition(VideoStatus.FAILED, VideoStatus.PENDING)
@@ -131,9 +136,13 @@ class Video:
         return events
 
     def _fail(self, reason: str) -> None:
-        self._transition(VideoStatus.DOWNLOADING, VideoStatus.FAILED)
+        self._end_download(VideoStatus.FAILED)
         self.error = reason
         self.events.append(VideoFailed(video_id=self.id))
+
+    def _end_download(self, to_status: VideoStatus) -> None:
+        self._transition(VideoStatus.DOWNLOADING, to_status)
+        self.download_started_at = None
 
     def _transition(self, from_status: VideoStatus, to_status: VideoStatus) -> None:
         if self.status is not from_status:

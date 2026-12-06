@@ -3,6 +3,7 @@
 	import type { QueueItem } from '#lib/api/client.ts';
 	import { secondaryButton } from '#lib/components/buttons.ts';
 	import { controlRow } from '#lib/components/rows.ts';
+	import { formatElapsed } from '#lib/videos/format.ts';
 
 	type Props = {
 		items: QueueItem[];
@@ -66,7 +67,13 @@
 							{item.error ?? 'The download failed.'}
 						</p>
 					{:else if info.note}
-						<p class="col-span-full leading-relaxed text-faint">{info.note}</p>
+						<!-- How long it has run: a stuck or very long download shows. -->
+						<p class="col-span-full leading-relaxed text-faint">
+							{info.note}
+							{#if item.downloading_for_sec !== null}
+								<span>· {formatElapsed(item.downloading_for_sec)} so far</span>
+							{/if}
+						</p>
 					{/if}
 					{#if item.status !== 'DOWNLOADING'}
 						<div

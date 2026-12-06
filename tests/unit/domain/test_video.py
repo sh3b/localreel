@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from uuid import uuid7
 
 import pytest
@@ -6,7 +7,7 @@ from localreel.domain.events import VideoFailed
 from localreel.domain.exceptions import InvalidStatusTransition, InvalidTag
 from localreel.domain.models.video import Video
 from localreel.domain.value_objects import SourceURL, Tag, VideoSource, VideoStatus
-from tests.factories import SourceMetadataFactory, VideoFactory
+from tests.factories import STARTED, SourceMetadataFactory, VideoFactory
 
 
 class TestCreate:
@@ -49,14 +50,38 @@ class TestDownloadTransitions:
     def test_start_download_moves_pending_to_downloading(self) -> None:
         video = VideoFactory.build()
 
-        video.start_download()
+        video.start_download(at=STARTED)
 
         assert video.status is VideoStatus.DOWNLOADING
         assert video.attempts == 1
+        assert video.download_started_at == STARTED
+
+    @pytest.mark.parametrize(
+        "leave",
+        [
+            lambda video: video.mark_ready(
+                file_path="a.webm",
+                thumbnail_path=None,
+                metadata=SourceMetadataFactory.build(),
+            ),
+            lambda video: video.mark_failed("Video unavailable"),
+            lambda video: video.reset_download(),
+        ],
+        ids=["ready", "failed", "reset"],
+    )
+    def test_leaving_downloading_clears_when_it_started(
+        self, leave: Callable[[Video], None]
+    ) -> None:
+        video = VideoFactory.build()
+        video.start_download(at=STARTED)
+
+        leave(video)
+
+        assert video.download_started_at is None
 
     def test_mark_ready_keeps_the_download_result(self) -> None:
         video = VideoFactory.build()
-        video.start_download()
+        video.start_download(at=STARTED)
         metadata = SourceMetadataFactory.build()
 
         video.mark_ready(file_path="a.webm", thumbnail_path="a.webp", metadata=metadata)
@@ -68,7 +93,7 @@ class TestDownloadTransitions:
 
     def test_mark_failed_keeps_the_reason(self) -> None:
         video = VideoFactory.build()
-        video.start_download()
+        video.start_download(at=STARTED)
 
         video.mark_failed("Video unavailable")
 
@@ -79,7 +104,7 @@ class TestDownloadTransitions:
     def test_a_download_that_succeeds_registers_no_event(self) -> None:
         video = VideoFactory.build()
 
-        video.start_download()
+        video.start_download(at=STARTED)
         video.mark_ready(
             file_path="a.webm",
             thumbnail_path=None,
@@ -90,10 +115,10 @@ class TestDownloadTransitions:
 
     def test_start_download_rejects_a_video_that_is_not_pending(self) -> None:
         video = VideoFactory.build()
-        video.start_download()
+        video.start_download(at=STARTED)
 
         with pytest.raises(InvalidStatusTransition):
-            video.start_download()
+            video.start_download(at=STARTED)
 
     def test_mark_ready_rejects_a_video_that_is_not_downloading(self) -> None:
         video = VideoFactory.build()
@@ -122,7 +147,7 @@ class TestDownloadTransitions:
 class TestResetDownload:
     def test_puts_an_interrupted_video_back_to_pending(self) -> None:
         video = VideoFactory.build()
-        video.start_download()
+        video.start_download(at=STARTED)
 
         video.reset_download()
 
@@ -133,9 +158,9 @@ class TestResetDownload:
     def test_fails_the_video_once_its_attempts_are_used_up(self) -> None:
         video = VideoFactory.build()
         for _ in range(2):
-            video.start_download()
+            video.start_download(at=STARTED)
             video.reset_download()
-        video.start_download()
+        video.start_download(at=STARTED)
 
         video.reset_download()
 
@@ -157,7 +182,7 @@ class TestRetry:
     def test_puts_a_failed_video_back_to_pending_with_fresh_attempts(self) -> None:
         video = VideoFactory.build()
         for _ in range(3):
-            video.start_download()
+            video.start_download(at=STARTED)
             video.reset_download()
         video.collect_events()
 
@@ -188,7 +213,7 @@ class TestRemove:
 
     def test_removes_a_failed_video(self) -> None:
         video = VideoFactory.build()
-        video.start_download()
+        video.start_download(at=STARTED)
         video.mark_failed("Video unavailable")
         video.collect_events()
 
@@ -198,7 +223,7 @@ class TestRemove:
 
     def test_removes_a_ready_video(self) -> None:
         video = VideoFactory.build()
-        video.start_download()
+        video.start_download(at=STARTED)
         video.mark_ready(
             file_path="a.webm",
             thumbnail_path=None,
@@ -219,7 +244,7 @@ class TestRemove:
 
     def test_rejects_a_downloading_video(self) -> None:
         video = VideoFactory.build()
-        video.start_download()
+        video.start_download(at=STARTED)
 
         with pytest.raises(InvalidStatusTransition):
             video.remove()
@@ -248,7 +273,7 @@ class TestPurge:
 class TestCollectEvents:
     def test_hands_over_the_events_once(self) -> None:
         video = VideoFactory.build()
-        video.start_download()
+        video.start_download(at=STARTED)
         video.mark_failed("Video unavailable")
 
         assert video.collect_events() == [VideoFailed(video.id)]

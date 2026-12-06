@@ -217,6 +217,8 @@ export interface components {
 			 * Format: date-time
 			 */
 			saved_at: string;
+			/** Downloading For Sec */
+			downloading_for_sec: number | null;
 		};
 		/** QueuePage */
 		QueuePage: {

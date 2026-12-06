@@ -115,6 +115,7 @@ class PostgresVideoRepository(AbstractVideoRepository):
             thumbnail_path=row.thumbnail_path,
             source_metadata=source_metadata,
             error=row.error,
+            download_started_at=row.download_started_at,
             tags=frozenset(Tag(name) for name in row.tags),
         )
 
@@ -130,6 +131,7 @@ class PostgresVideoRepository(AbstractVideoRepository):
             file_path=video.file_path,
             thumbnail_path=video.thumbnail_path,
             error=video.error,
+            download_started_at=video.download_started_at,
             tags=sorted(tag.name for tag in video.tags),
         )
 

@@ -7,7 +7,7 @@ from localreel.adapters.orm import VideoORM
 from localreel.adapters.repository import PostgresVideoRepository
 from localreel.domain.exceptions import DuplicateVideo, VideoNotFound
 from localreel.domain.value_objects import Tag, VideoSource, VideoStatus
-from tests.factories import SourceMetadataFactory, VideoFactory
+from tests.factories import STARTED, SourceMetadataFactory, VideoFactory
 
 
 class TestPostgresVideoRepository:
@@ -91,7 +91,7 @@ class TestPostgresVideoRepository:
         repository = PostgresVideoRepository(session)
         video = VideoFactory.build()
         repository.add(video)
-        video.start_download()
+        video.start_download(at=STARTED)
         metadata = SourceMetadataFactory.build()
         video.mark_ready(file_path="a.webm", thumbnail_path="a.webp", metadata=metadata)
 
@@ -130,7 +130,7 @@ class TestPostgresVideoRepository:
         newer = VideoFactory.build(source_url="https://youtu.be/9bZkp7q19f0")
         for video in (newer, started, older):
             repository.add(video)
-        started.start_download()
+        started.start_download(at=STARTED)
         repository.save(started)
 
         assert repository.next_pending() == older.id
@@ -150,7 +150,7 @@ class TestPostgresVideoRepository:
         for video in (pending, first, second):
             repository.add(video)
         for video in (first, second):
-            video.start_download()
+            video.start_download(at=STARTED)
             repository.save(video)
 
         assert set(repository.downloading()) == {first.id, second.id}
@@ -161,7 +161,7 @@ class TestPostgresVideoRepository:
         failed = VideoFactory.build(source_url="https://youtu.be/dQw4w9WgXcQ")
         for video in (kept, failed):
             repository.add(video)
-        failed.start_download()
+        failed.start_download(at=STARTED)
         failed.mark_failed("Video unavailable")
         repository.save(failed)
 
