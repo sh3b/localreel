@@ -77,3 +77,8 @@ class SavedLink(BaseModel):
     id: UUID
     status: VideoStatus
     error: str | None
+
+
+class Health(BaseModel):
+    status: Literal["ok", "unhealthy"]
+    database: Literal["ok", "unreachable"]

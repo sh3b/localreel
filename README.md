@@ -62,7 +62,8 @@ docker compose pull
 docker compose up -d
 ```
 
-The database is migrated on start. The image is
+The database is migrated on start. `docker compose ps` shows the app as
+`healthy` once it answers and reaches its database. The image is
 `ghcr.io/sh3b/localreel`: `latest` is the newest release, and a version such
 as `0.1` gets only its fixes.
 
