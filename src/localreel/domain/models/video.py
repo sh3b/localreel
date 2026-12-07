@@ -3,7 +3,6 @@ from datetime import datetime
 from typing import ClassVar
 from uuid import UUID
 
-from localreel.domain.events import VideoFailed
 from localreel.domain.exceptions import InvalidStatusTransition
 from localreel.domain.messages import Event
 from localreel.domain.value_objects import (
@@ -138,7 +137,6 @@ class Video:
     def _fail(self, reason: str) -> None:
         self._end_download(VideoStatus.FAILED)
         self.error = reason
-        self.events.append(VideoFailed(video_id=self.id))
 
     def _end_download(self, to_status: VideoStatus) -> None:
         self._transition(VideoStatus.DOWNLOADING, to_status)

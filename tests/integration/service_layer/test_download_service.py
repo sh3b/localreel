@@ -85,11 +85,20 @@ class TestDownloadService:
         row = session.get_one(VideoORM, video_id)
         assert row.status is VideoStatus.FAILED
         assert row.error == "Video unavailable"
-        assert downloader.discarded == [video_id]
         [record] = [r for r in caplog.records if r.levelno >= logging.WARNING]
         assert record.levelno == logging.WARNING
         assert record.exc_info is None
         assert row.source_url in record.getMessage()
+
+    def test_a_failed_download_keeps_its_files_for_a_retry(
+        self, container: Container
+    ) -> None:
+        self._pending_video(container)
+        downloader = FakeDownloader(error=DownloadFailed("Video unavailable"))
+
+        self._service(container, downloader).download_next()
+
+        assert downloader.discarded == []
 
     def test_an_unexpected_error_fails_the_video_and_logs_its_traceback(
         self,
@@ -202,7 +211,7 @@ class TestDownloadService:
         row = session.get_one(VideoORM, video_id)
         assert row.status is VideoStatus.FAILED
         assert row.error == "Download interrupted 3 times"
-        assert downloader.discarded == [video_id]
+        assert downloader.discarded == []
 
     def test_does_nothing_without_pending_videos(self, container: Container) -> None:
         downloader = FakeDownloader()
