@@ -1,7 +1,14 @@
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
 from uuid import UUID
 
 from localreel.domain.models.video import Video
+
+
+@dataclass(frozen=True)
+class PendingVideo:
+    id: UUID
+    source_url: str
 
 
 class AbstractVideoRepository(ABC):
@@ -26,8 +33,9 @@ class AbstractVideoRepository(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def next_pending(self) -> UUID | None:
-        """The id of the oldest PENDING video, or None."""
+    def next_pending(self) -> PendingVideo | None:
+        """The oldest PENDING video's id and link, or None. Not tracked: only
+        what a download needs, without loading the video."""
         raise NotImplementedError
 
     @abstractmethod
