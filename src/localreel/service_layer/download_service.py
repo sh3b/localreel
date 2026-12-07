@@ -50,42 +50,46 @@ class DownloadService:
     def download_next(self) -> bool:
         # Pick: read only.
         with self._uow(commit=False):
-            video_id = self._uow.videos.next_pending()
-            if video_id is None:
-                return False
-            source_url = self._uow.videos.get(video_id, lock=False).source_url
+            pending = self._uow.videos.next_pending()
+        if pending is None:
+            return False
 
         # Claim: committed before the download, so a crash leaves a row to recover.
         try:
             with self._uow:
-                self._bus.handle(StartDownload(video_id=video_id))
+                self._bus.handle(StartDownload(video_id=pending.id))
         except InvalidStatusTransition:
-            logger.info("video %s was taken or removed meanwhile", video_id)
+            logger.info("video %s was taken or removed meanwhile", pending.id)
             return True
 
         # Download: outside any transaction, it takes time.
         command: MarkReady | MarkFailed
         try:
-            result = self._downloader.download(url=source_url, video_id=video_id)
+            result = self._downloader.download(
+                url=pending.source_url, video_id=pending.id
+            )
         except DownloadFailed as exc:
             # Expected: the site refused the video (unavailable, private,
             # blocked). A traceback for it would only bury real errors.
             logger.warning(
-                "download failed for video %s from %s: %s", video_id, source_url, exc
+                "download failed for video %s from %s: %s",
+                pending.id,
+                pending.source_url,
+                exc,
             )
             command = MarkFailed(
-                video_id=video_id, reason=str(exc) or type(exc).__name__
+                video_id=pending.id, reason=str(exc) or type(exc).__name__
             )
         except Exception as exc:
             logger.exception(
-                "download failed for video %s from %s", video_id, source_url
+                "download failed for video %s from %s", pending.id, pending.source_url
             )
             command = MarkFailed(
-                video_id=video_id, reason=str(exc) or type(exc).__name__
+                video_id=pending.id, reason=str(exc) or type(exc).__name__
             )
         else:
             command = MarkReady(
-                video_id=video_id,
+                video_id=pending.id,
                 file_path=result.file_path,
                 thumbnail_path=result.thumbnail_path,
                 metadata=result.metadata,

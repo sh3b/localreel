@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from localreel.adapters.orm import VideoORM
 from localreel.adapters.repository import PostgresVideoRepository
 from localreel.domain.exceptions import DuplicateVideo, VideoNotFound
+from localreel.domain.repository import PendingVideo
 from localreel.domain.value_objects import Tag, VideoSource, VideoStatus
 from tests.factories import STARTED, SourceMetadataFactory, VideoFactory
 
@@ -133,7 +134,9 @@ class TestPostgresVideoRepository:
         started.start_download(at=STARTED)
         repository.save(started)
 
-        assert repository.next_pending() == older.id
+        assert repository.next_pending() == PendingVideo(
+            id=older.id, source_url="https://youtu.be/dQw4w9WgXcQ"
+        )
 
     def test_next_pending_is_none_without_pending_videos(
         self, session: Session

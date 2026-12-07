@@ -10,6 +10,7 @@ from localreel.containers import Container
 from localreel.domain.commands import RemoveVideo, StartDownload
 from localreel.domain.downloader import AbstractDownloader, DownloadResult
 from localreel.domain.exceptions import DownloadFailed
+from localreel.domain.repository import PendingVideo
 from localreel.domain.value_objects import VideoStatus
 from localreel.service_layer.download_service import DownloadService
 from tests.factories import SourceMetadataFactory, VideoFactory
@@ -139,7 +140,11 @@ class TestDownloadService:
             uow.videos.add(video)
         with container.uow():
             container.message_bus().handle(StartDownload(video_id=video.id))
-        monkeypatch.setattr(PostgresVideoRepository, "next_pending", lambda _: video.id)
+        monkeypatch.setattr(
+            PostgresVideoRepository,
+            "next_pending",
+            lambda _: PendingVideo(id=video.id, source_url=video.source_url),
+        )
         downloader = FakeDownloader()
 
         did_work = self._service(container, downloader).download_next()

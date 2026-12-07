@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from localreel.adapters.orm import VideoORM
 from localreel.domain.exceptions import DuplicateVideo, VideoNotFound
 from localreel.domain.models.video import Video
-from localreel.domain.repository import AbstractVideoRepository
+from localreel.domain.repository import AbstractVideoRepository, PendingVideo
 from localreel.domain.value_objects import SourceMetadata, Tag, VideoStatus
 
 
@@ -51,13 +51,16 @@ class PostgresVideoRepository(AbstractVideoRepository):
             self.seen[video_id] = self._to_domain(row)
         return self.seen[video_id]
 
-    def next_pending(self) -> UUID | None:
-        return self._session.scalars(
-            select(VideoORM.id)
+    def next_pending(self) -> PendingVideo | None:
+        row = self._session.execute(
+            select(VideoORM.id, VideoORM.source_url)
             .where(VideoORM.status == VideoStatus.PENDING)
             .order_by(VideoORM.id)
             .limit(1)
         ).first()
+        if row is None:
+            return None
+        return PendingVideo(id=row.id, source_url=row.source_url)
 
     def downloading(self) -> list[UUID]:
         return list(
