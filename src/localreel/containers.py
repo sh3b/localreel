@@ -15,7 +15,6 @@ from localreel.domain.commands import (
     StartDownload,
     SubmitURL,
 )
-from localreel.domain.events import VideoFailed
 from localreel.service_layer.download_service import DownloadService
 from localreel.service_layer.handlers.commands import (
     ChangeTagsHandler,
@@ -28,7 +27,6 @@ from localreel.service_layer.handlers.commands import (
     StartDownloadHandler,
     SubmitURLHandler,
 )
-from localreel.service_layer.handlers.events import DiscardFilesHandler
 from localreel.service_layer.message_bus import MessageBus
 from localreel.settings import Settings
 from localreel.views.health import HealthView
@@ -69,13 +67,7 @@ class Container(containers.DeclarativeContainer):
                 ChangeTags: providers.Factory(ChangeTagsHandler, uow=uow),
             }
         ),
-        event_handlers=providers.Dict(
-            {
-                VideoFailed: providers.List(
-                    providers.Factory(DiscardFilesHandler, downloader=downloader)
-                ),
-            }
-        ),
+        event_handlers=providers.Dict(),
     )
     download_service = providers.Factory(
         DownloadService, uow=uow, message_bus=message_bus, downloader=downloader

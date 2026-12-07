@@ -1,10 +1,11 @@
 from collections.abc import Callable
+from dataclasses import dataclass
 from uuid import uuid7
 
 import pytest
 
-from localreel.domain.events import VideoFailed
 from localreel.domain.exceptions import InvalidStatusTransition, InvalidTag
+from localreel.domain.messages import Event
 from localreel.domain.models.video import Video
 from localreel.domain.value_objects import SourceURL, Tag, VideoSource, VideoStatus
 from tests.factories import STARTED, SourceMetadataFactory, VideoFactory
@@ -99,19 +100,6 @@ class TestDownloadTransitions:
 
         assert video.status is VideoStatus.FAILED
         assert video.error == "Video unavailable"
-        assert video.events == [VideoFailed(video.id)]
-
-    def test_a_download_that_succeeds_registers_no_event(self) -> None:
-        video = VideoFactory.build()
-
-        video.start_download(at=STARTED)
-        video.mark_ready(
-            file_path="a.webm",
-            thumbnail_path=None,
-            metadata=SourceMetadataFactory.build(),
-        )
-
-        assert video.events == []
 
     def test_start_download_rejects_a_video_that_is_not_pending(self) -> None:
         video = VideoFactory.build()
@@ -132,7 +120,6 @@ class TestDownloadTransitions:
 
         assert video.status is VideoStatus.PENDING
         assert video.source_metadata is None
-        assert video.events == []
 
     def test_mark_failed_rejects_a_video_that_is_not_downloading(self) -> None:
         video = VideoFactory.build()
@@ -141,7 +128,6 @@ class TestDownloadTransitions:
             video.mark_failed("Video unavailable")
 
         assert video.status is VideoStatus.PENDING
-        assert video.events == []
 
 
 class TestResetDownload:
@@ -153,7 +139,6 @@ class TestResetDownload:
 
         assert video.status is VideoStatus.PENDING
         assert video.attempts == 1
-        assert video.events == []
 
     def test_fails_the_video_once_its_attempts_are_used_up(self) -> None:
         video = VideoFactory.build()
@@ -166,7 +151,6 @@ class TestResetDownload:
 
         assert video.status is VideoStatus.FAILED
         assert video.error == "Download interrupted 3 times"
-        assert video.events == [VideoFailed(video.id)]
 
     def test_rejects_a_video_that_is_not_downloading(self) -> None:
         video = VideoFactory.build()
@@ -175,7 +159,6 @@ class TestResetDownload:
             video.reset_download()
 
         assert video.status is VideoStatus.PENDING
-        assert video.events == []
 
 
 class TestRetry:
@@ -184,14 +167,12 @@ class TestRetry:
         for _ in range(3):
             video.start_download(at=STARTED)
             video.reset_download()
-        video.collect_events()
 
         video.retry()
 
         assert video.status is VideoStatus.PENDING
         assert video.attempts == 0
         assert video.error is None
-        assert video.events == []
 
     def test_rejects_a_video_that_has_not_failed(self) -> None:
         video = VideoFactory.build()
@@ -209,13 +190,11 @@ class TestRemove:
         video.remove()
 
         assert video.status is VideoStatus.REMOVED
-        assert video.events == []
 
     def test_removes_a_failed_video(self) -> None:
         video = VideoFactory.build()
         video.start_download(at=STARTED)
         video.mark_failed("Video unavailable")
-        video.collect_events()
 
         video.remove()
 
@@ -270,13 +249,17 @@ class TestPurge:
         assert video.purged is False
 
 
+@dataclass
+class ThingDone(Event):
+    pass
+
+
 class TestCollectEvents:
     def test_hands_over_the_events_once(self) -> None:
         video = VideoFactory.build()
-        video.start_download(at=STARTED)
-        video.mark_failed("Video unavailable")
+        video.events.append(ThingDone())
 
-        assert video.collect_events() == [VideoFailed(video.id)]
+        assert video.collect_events() == [ThingDone()]
         assert video.collect_events() == []
 
 

@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -6,11 +7,16 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from localreel.adapters.orm import VideoORM
 from localreel.containers import Container
-from localreel.domain.events import VideoFailed
+from localreel.domain.messages import Event
 from localreel.domain.value_objects import VideoStatus
 from tests.factories import STARTED, VideoFactory
 
 LONG_AGO = datetime(2000, 1, 1, tzinfo=UTC)
+
+
+@dataclass
+class ThingDone(Event):
+    pass
 
 
 class TestPostgresUnitOfWork:
@@ -94,10 +100,9 @@ class TestPostgresUnitOfWork:
 
         with container.uow()(commit=False) as uow:
             loaded = uow.videos.get(video.id, lock=True)
-            loaded.start_download(at=STARTED)
-            loaded.mark_failed("Video unavailable")
+            loaded.events.append(ThingDone())
 
-            assert uow.collect_events() == [VideoFailed(video.id)]
+            assert uow.collect_events() == [ThingDone()]
             assert uow.collect_events() == []
 
     def test_add_stamps_created_and_modified_at(

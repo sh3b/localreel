@@ -35,9 +35,8 @@ class DownloadService:
                 self._bus.handle(ResetDownload(video_id=video_id))
 
     def purge_removed(self) -> None:
-        # Removing a video only marks it. Its files are deleted here, outside
-        # any transaction, and only then its row, so a crash in between leaves
-        # a hidden row whose files are already gone; the next pass finishes it.
+        # Files first, outside any transaction, then the row: a crash between
+        # leaves a REMOVED row with no files, which the next pass finishes.
         with self._uow(commit=False):
             video_ids = self._uow.videos.removed()
         for video_id in video_ids:
