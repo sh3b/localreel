@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isThemeId, nextTheme, resolveTheme, THEMES, type ThemeId } from './themes';
+import { isThemeId, nextTheme, resolveTheme, THEMES, type ThemeId } from './themes.ts';
 
 describe('resolveTheme', () => {
 	it('keeps a saved theme that exists', () => {

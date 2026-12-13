@@ -2,7 +2,12 @@
 	import { onMount, tick } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import type { VideoCard, VideoSort } from '#lib/api/client.ts';
-	import { primaryButton, secondaryButton, textButton } from '#lib/components/buttons.ts';
+	import {
+		primaryButton,
+		secondaryButton,
+		textButton,
+		tileButton
+	} from '#lib/components/buttons.ts';
 	import Editor from '#lib/components/Editor.svelte';
 	import SortSwitch from '#lib/components/library/SortSwitch.svelte';
 	import TagBar from '#lib/components/library/TagBar.svelte';
@@ -439,7 +444,7 @@
 							disabled={stream.removing}
 							onclick={() => (confirming = video)}
 							aria-label="Remove {titleOf(video.title)}"
-							class="min-h-6 self-end px-1 text-caption text-faint hover:text-danger disabled:cursor-not-allowed disabled:opacity-50"
+							class={[tileButton, 'self-end']}
 						>
 							remove
 						</button>

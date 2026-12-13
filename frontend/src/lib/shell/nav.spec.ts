@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isActive } from './nav';
+import { isActive } from './nav.ts';
 
 describe('isActive', () => {
 	it('marks the feed active only on the root path', () => {

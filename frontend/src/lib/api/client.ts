@@ -1,5 +1,5 @@
 import createClient from 'openapi-fetch';
-import type { components, paths } from './schema';
+import type { components, paths } from './schema.d.ts';
 
 // The UI calls the API on its own origin; nginx, or the Vite dev server,
 // passes /api on to uvicorn.
