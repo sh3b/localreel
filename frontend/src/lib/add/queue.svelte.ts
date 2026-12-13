@@ -11,7 +11,7 @@ export type QueueServer = {
 };
 
 // The largest limit GET /videos/queue accepts (routers/videos.py). The server
-// lists downloading and failed videos first, so only waiting ones are cut off.
+// lists downloading and failed videos first, so waiting ones are cut off first.
 const QUEUE_LIMIT = 100;
 
 const fromApi: QueueServer = {
