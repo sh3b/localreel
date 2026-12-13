@@ -16,8 +16,9 @@ Before a commit, run `make format`, then:
 
 - `make test` (it loads `.env`), `make lint` and `make typecheck` for the
   backend. The tests use their own database, named after `DB_NAME` with
-  `_test` added; `make db` creates it, or `make db-test` for a Postgres
-  already running;
+  `_test` added. `make db` creates it, and `make db-test` adds it to a
+  `localreel-db` container started earlier; with another Postgres, create
+  it by hand;
 - `make fe-check`, `make fe-test` and `make fe-build` for the frontend;
 - `make openapi` after an API change, to regenerate the API client.
 

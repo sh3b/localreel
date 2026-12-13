@@ -109,8 +109,3 @@ the Feed at its first video, not the one that was playing.
 - **Stream, `stream.spec.ts`:** `openAt` when loaded, fetched and gone; an
   earlier page keeps the same video shown; a late earlier page after a
   restart is dropped; `fromStart` at the first video.
-
-## If built
-
-One branch, one commit per layer: the API, then the stream, then the Feed
-page. This record moves to **Accepted** with the commits named.

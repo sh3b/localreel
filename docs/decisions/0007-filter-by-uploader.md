@@ -106,7 +106,7 @@ video by them.
   Facebook, empty ids, no saved data), down and up again; the flows in a
   browser on desktop and phone, with the bar's name while the list loads and
   a tap between the name and `↗` reaching the video.
-- The migration on a copy of the production data (322 ready videos:
+- The migration on a copy of a real library (322 ready videos:
   YouTube, Instagram, two Facebook reels): every one gets an id, YouTube's
   all `UC…`, Facebook's the page's number; no name or uploader page under
   two ids, no id under two names.

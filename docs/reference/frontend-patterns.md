@@ -127,18 +127,20 @@ Dependencies point one way: page → state class → API, and page → component
 
 Each kind of control has one look, drawn by one piece. A new place uses its
 kind's piece and never styles its own. A kind that is not in this table is
-added here before it is built, and the first one sets the pattern. Heights
-come from tokens. Widths come from the layout (a field takes the room its
-row leaves), never from a width picked for one place.
+added here before it is built, and the first one sets the pattern. A
+control's height comes from a token (`min-h-control`, `h-bar`, `h-tabs`);
+only the small actions, `tileButton` and a chip's `×`, use Tailwind's sizes.
+Widths come from the layout (a field takes the room its row leaves), never
+from a width picked for one place.
 
 | Kind | The one piece | Rule |
 |---|---|---|
 | Bar | `bar` (`rows.ts`) | A full-width row, `h-bar` (40 px) tall, with a line across (`border-b` or `border-t`) and 16 px at the sides. It holds text only: the status, `textButton`s and `TextChip`s. |
-| Row of controls | `controlRow` (`rows.ts`) | A full-width row of 44 px controls, with a line across and 16 px at the sides. It wraps on a phone. |
+| Row of controls | `controlRow` (`rows.ts`) | A full-width row of 44 px controls, with a line across and 16 px at the sides. Each page decides how it fits a phone, with `flex-wrap` or a grid. |
 | Tabs (Feed, Library, Add) | the layout's `nav`, in the header, or at the bottom on a phone | The current tab is in the accent colour. On a phone the tabs are `h-tabs` (56 px) tall. |
 | Main action | `primaryButton` | One per panel or state. |
 | Other action | `secondaryButton` | |
-| Player control | `controlButton` | On or beside the video: the player's buttons, the Feed editor's `done`, and the Feed's `try again`. |
+| Player control | `controlButton` | On or beside the video: the player's buttons, the Feed editor's `done`, and the Feed's `try again` over the video. |
 | Action on a tile | `tileButton` | Small text under the tile that turns red on hover: the Library's `remove`. |
 | Action in a bar | `textButton` | Plain text with no border, in the accent colour and underlined while it is on (`aria-pressed`): the order shown, `select`. |
 | Field to type in | `fieldLook` (`fields.ts`); for tags, `TagBox` | An accent border on focus. One line is `min-h-control` tall, with or without chips in it. |
@@ -194,9 +196,11 @@ row leaves), never from a width picked for one place.
     the Library's tag bar for the selected videos, and the Add page. The tag
     rule, the look-alike rule and the tag counts of a few videos are in
     `tags.ts`.
-  - **A key to press** is a `<kbd>`, never a styled `<span>`.
   - **Buttons** come from `buttons.ts`; durations and dates from
     `format.ts`.
+- **Imports carry the file extension,** through the `#lib/...` alias
+  (`#lib/shell/nav.ts`). A spec imports the file beside it relatively,
+  still with the extension (`./nav.ts`).
 - **Long text is shortened by CSS, never in code:** `VideoTitle` for titles
   (`line-clamp-N`), and `truncate` for a single line such as a link or a
   status. The browser then handles emoji, line breaks and long words.
