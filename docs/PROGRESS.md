@@ -53,8 +53,6 @@
 - **Another website can retry the failed downloads** (a form POST to
   `/api/videos/retry-failed`). Before login exists: CSRF protection and a
   `Host` check.
-- **The tests use the development database** and fail while it holds videos.
-  Workaround: `make test DB_PORT=…`. Fix: a test database of their own.
 
 ## Test gaps
 
