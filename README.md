@@ -27,7 +27,7 @@ next to it. A new link is saved as waiting. The worker takes the oldest one,
 downloads it with yt-dlp outside any database transaction, and marks it ready
 or failed. The `videos` table is the queue: there is no Redis and no job
 table. A download cut off by a crash or a restart goes back in line when the
-worker starts.
+worker starts; after three cut-off attempts it is marked failed.
 
 ## Install
 
@@ -98,9 +98,7 @@ make worker
 make fe-dev               # the UI, http://localhost:5173
 ```
 
-Checks: `make lint typecheck test` for the backend, `make fe-check fe-test`
-for the UI; CI runs them on every push and pull request, plus an install with
-compose.
+Checks: see [`docs/reference/workflow.md`](docs/reference/workflow.md).
 
 ## License
 
