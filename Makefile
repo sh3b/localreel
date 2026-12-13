@@ -7,16 +7,21 @@ DB_HOST ?= localhost
 DB_PORT ?= 5432
 export
 
-.PHONY: install test cov lint format typecheck migration migrate db db-reset api worker openapi fe-install fe-dev fe-check fe-test fe-build
+.PHONY: install test cov lint format typecheck migration migrate db db-test db-reset api worker openapi fe-install fe-dev fe-check fe-test fe-build
 
 install:
 	uv sync
 	uv run pre-commit install
 
+# The tests use their own database.
+test cov: export DB_NAME := $(DB_NAME)_test
+
 test:
+	uv run alembic upgrade head
 	uv run pytest
 
 cov:
+	uv run alembic upgrade head
 	uv run pytest --cov --cov-report=term-missing
 
 lint:
@@ -33,6 +38,11 @@ db:
 	docker run --name localreel-db --rm -d -p $(DB_PORT):5432 \
 		-e POSTGRES_USER=$(DB_USER) -e POSTGRES_PASSWORD=$(DB_PASSWORD) -e POSTGRES_DB=$(DB_NAME) \
 		postgres:18-alpine
+	until docker exec localreel-db pg_isready -h 127.0.0.1 -q; do sleep 1; done
+	$(MAKE) db-test
+
+db-test:
+	docker exec localreel-db createdb -U $(DB_USER) $(DB_NAME)_test
 
 db-reset:
 	docker exec localreel-db dropdb -U $(DB_USER) --if-exists --force $(DB_NAME)

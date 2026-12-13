@@ -11,8 +11,11 @@ from localreel.containers import Container
 def engine() -> Iterator[Engine]:
     """One engine and connection pool for the whole run. A lock wait fails
     after 5 s, so a test that leaves a lock behind fails instead of hanging."""
+    settings = Container().settings()
+    if not settings.db_name.endswith("_test"):
+        pytest.exit("Run the tests with `make test`: they use their own database.")
     engine = create_engine(
-        Container().settings().db_url,
+        settings.db_url,
         connect_args={"options": "-c lock_timeout=5s"},
     )
     yield engine
