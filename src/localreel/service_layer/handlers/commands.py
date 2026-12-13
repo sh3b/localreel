@@ -23,7 +23,7 @@ class SubmitURLHandler:
         self._uow = uow
 
     def __call__(self, cmd: SubmitURL) -> None:
-        # A link saved already gets the tags added, and keeps its own (0015).
+        # A link saved already gets the tags added, and keeps its own (0006).
         saved_id = self._uow.videos.id_by_source_key(cmd.source_url.key)
         if saved_id is None:
             video = Video.create(
