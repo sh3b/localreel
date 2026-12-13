@@ -7,7 +7,7 @@ DB_HOST ?= localhost
 DB_PORT ?= 5432
 export
 
-.PHONY: install test cov lint format typecheck migration migrate db db-test db-reset api worker openapi fe-install fe-dev fe-check fe-test fe-build
+.PHONY: install test cov lint format typecheck audit migration migrate db db-test db-reset api worker openapi fe-install fe-dev fe-check fe-test fe-build fe-audit
 
 install:
 	uv sync
@@ -29,6 +29,9 @@ lint:
 
 typecheck:
 	uv run mypy
+
+audit:
+	uv audit --no-dev
 
 format:
 	uv run ruff format src tests
@@ -84,3 +87,6 @@ fe-test:
 
 fe-build:
 	cd frontend && npm run build
+
+fe-audit:
+	cd frontend && npm audit --omit=dev
