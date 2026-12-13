@@ -20,12 +20,15 @@ Before a commit, run `make format`, then:
   `localreel-db` container started earlier; with another Postgres, create
   it by hand;
 - `make fe-check`, `make fe-test` and `make fe-build` for the frontend;
+- `make audit` and `make fe-audit`, which look up known vulnerabilities in
+  the packages the image ships;
 - `make openapi` after an API change, to regenerate the API client.
 
-CI runs all of these except `make format`, on every pull request and every
-push to `main`. It runs the tests as `make cov`, which adds coverage. It also
-installs the app with compose and checks that it answers, and it fails if
-the API client is out of date.
+CI runs all of these except `make format`, on every pull request, every
+push to `main`, and once a week, since a vulnerability can be published for
+code nobody changed. It runs the tests as `make cov`, which adds coverage.
+It also installs the app with compose and checks that it answers, and it
+fails if the API client is out of date.
 
 ## Working with a coding agent
 

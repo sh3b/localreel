@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Weekly too: a vulnerability can be published for code nobody changed.
+  schedule:
+    - cron: "0 6 * * 1"
 
 permissions:
   contents: read
@@ -36,6 +39,7 @@ jobs:
           version: "0.13.8"
           enable-cache: true
       - run: uv sync --locked
+      - run: make audit
       - run: make lint
       - run: make typecheck
       - run: make cov
@@ -54,6 +58,7 @@ jobs:
           version: "0.13.8"
           enable-cache: true
       - run: make fe-install
+      - run: make fe-audit
       - run: make fe-check
       - run: make fe-test
       - run: make fe-build
