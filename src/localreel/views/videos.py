@@ -39,7 +39,7 @@ class VideoView:
     }
 
     # Downloading and failed first: the video to watch and the ones to act on.
-    # A limit then only ever cuts off videos that are waiting.
+    # A limit then cuts off waiting videos before any failed one.
     _QUEUE_ORDER: ClassVar[ColumnElement[int]] = case(
         {VideoStatus.DOWNLOADING: 0, VideoStatus.FAILED: 1},
         value=VideoORM.status,
