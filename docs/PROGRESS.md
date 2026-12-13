@@ -31,6 +31,12 @@
 - **Say when a sent link is done:** on the Add page, each sent row turns
   `downloaded` or `failed`; today a quick download comes and goes between
   two polls.
+- **Posts with several videos:** today they are refused; each video could
+  become its own item ([0011](./decisions/0011-posts-with-several-videos.md)).
+- **Notifications when a download ends,** sent after the commit through an
+  outbox ([0010](./decisions/0010-outbox.md)).
+- **Look-alike tags:** warn when a new tag looks like an existing one, if
+  duplicates show up in real use ([0008](./decisions/0008-look-alike-tags.md)).
 
 ## Known issues
 

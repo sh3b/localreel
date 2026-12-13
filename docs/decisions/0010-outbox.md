@@ -22,8 +22,8 @@ dies right after the commit.
 - **No event is handled inside the transaction.** The bus's in-process event
   handling goes; the dispatcher below hands stored events to the bus after
   the commit.
-- **The worker dispatches.** One worker (0002): its loop becomes reset, then
-  dispatch the outbox, then download the next video. A reaction waits behind
+- **The worker dispatches.** One worker (0002): after the reset at start,
+  its loop dispatches the outbox, then downloads the next video. A reaction waits behind
   a long download, as the purge does today.
 - **Table:** `id` (bigserial, the delivery order), `type` (the event's class
   name, read back through a registry), `payload` (jsonb: the event's

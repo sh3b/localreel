@@ -16,15 +16,10 @@ Checks: see [`docs/reference/workflow.md`](../docs/reference/workflow.md).
 Where each kind of code lives, and the rules it follows:
 [`docs/reference/frontend-patterns.md`](../docs/reference/frontend-patterns.md).
 
-Imports use the `#lib/...` subpath alias with the file extension, for example
-`import { NAV } from '#lib/shell/nav.ts'`. A spec imports the file beside it
-relatively, still with the extension (`./nav.ts`).
-
 ## Change the look
 
-Colours, fonts and UI text sizes are tokens in `src/lib/theme/tokens.css`,
-used through Tailwind utilities such as `bg-bg` and `text-muted`; titles use
-Tailwind's sizes. The rules are under _Look_ in
+Colours, fonts and UI text sizes live in `src/lib/theme/tokens.css`. The
+rules are under _Look_ in
 [`frontend-patterns.md`](../docs/reference/frontend-patterns.md).
 
 - **Tweak the current theme:** edit its block in `tokens.css`.
