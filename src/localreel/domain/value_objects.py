@@ -142,7 +142,7 @@ class SourceMetadata:
 
 @dataclass(frozen=True)
 class Tag:
-    """A word the owner gives a video (0015): lowercase, letters of any
+    """A word the owner gives a video (0006): lowercase, letters of any
     alphabet with their marks (Hindi and Arabic need them), digits, "-" and
     "_", at most 40."""
 

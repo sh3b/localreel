@@ -83,7 +83,7 @@ def submit_urls(
     # 2. Save: one transaction per link, so one bad link never undoes the others.
     # A new link becomes a video with the id sent; one saved already (before,
     # or earlier in this request) gets the tags. One saved by a request racing
-    # this one raises DuplicateVideo, and its tags here are lost (0015).
+    # this one raises DuplicateVideo, and its tags here are lost (0006).
     sent: set[UUID] = set()
     for source_url in sources.values():
         video_id = uuid7()

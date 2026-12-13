@@ -6,12 +6,12 @@ import type { TagCount, VideoCard } from '#lib/api/client.ts';
 const TAG = /^[\p{L}\p{M}\p{N}_-]{1,40}$/u;
 
 // Tags whose first letters match look alike: recipe and recipes, tour and
-// tours, but not dates and dating (0015).
+// tours, but not dates and dating (0006).
 const SAME_BEGINNING = 5;
 
 // `note` is shown beside the tag: where it comes from, or how many videos.
 // Picking a suggestion that `fillsBox` (a site tag) puts it in the box first,
-// where your look-alike tags come before it (0015).
+// where your look-alike tags come before it (0006).
 export type Suggestion = { tag: string; note: string | null; fillsBox: boolean };
 
 export function tagOf(text: string): string | null {
