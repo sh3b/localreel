@@ -219,7 +219,9 @@
 							{toSend.length === 1 ? 'link' : 'links'}
 						{/if}
 					</button>
-					<span class="hidden text-faint md:inline">ctrl+enter from the box</span>
+					<span class="hidden text-faint md:keyboard:inline"
+						><kbd>ctrl+enter</kbd> from the box</span
+					>
 				</div>
 				<p class="leading-relaxed text-faint">
 					Links download in the background and appear in the feed once they are ready to play.

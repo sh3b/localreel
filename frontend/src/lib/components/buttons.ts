@@ -16,3 +16,7 @@ export const controlButton =
 // plain text; accent and underlined while it is on (`aria-pressed`).
 export const textButton =
 	'inline-flex items-center gap-1 py-1 text-faint hover:text-fg aria-pressed:text-accent aria-pressed:underline aria-pressed:underline-offset-4 disabled:cursor-not-allowed disabled:opacity-50';
+
+// A small action on a tile, quiet until hovered (the Library's remove).
+export const tileButton =
+	'min-h-6 px-1 text-caption text-faint hover:text-danger disabled:cursor-not-allowed disabled:opacity-50';
