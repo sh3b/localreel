@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import type { VideoCard } from '#lib/api/client.ts';
+	import type { VideoCard, VideoShape } from '#lib/api/client.ts';
 	import { controlButton, primaryButton, secondaryButton } from '#lib/components/buttons.ts';
 	import FeedVideo from '#lib/components/feed/FeedVideo.svelte';
 	import Filmstrip from '#lib/components/feed/Filmstrip.svelte';
@@ -9,13 +9,14 @@
 	import VideoDetails from '#lib/components/feed/VideoDetails.svelte';
 	import VideoOverlay from '#lib/components/feed/VideoOverlay.svelte';
 	import NoVideosInFilter from '#lib/components/NoVideosInFilter.svelte';
+	import NoVideosOfKind from '#lib/components/NoVideosOfKind.svelte';
 	import RemoveVideoDialog from '#lib/components/RemoveVideoDialog.svelte';
 	import StatePanel from '#lib/components/StatePanel.svelte';
 	import { isTyping } from '#lib/shell/keyboard.ts';
 	import { shell } from '#lib/shell/shell.svelte.ts';
 	import { TagList } from '#lib/tags/list.svelte.ts';
 	import { listFrom, listParams } from '#lib/videos/address.ts';
-	import { shapeOf, uploaderOf } from '#lib/videos/format.ts';
+	import { uploaderOf } from '#lib/videos/format.ts';
 	import { ALL_VIDEOS, isFiltered, type Uploader } from '#lib/videos/list.ts';
 	import { readSoundOn, saveSoundOn } from '#lib/videos/sound.ts';
 	import { stream } from '#lib/videos/stream.svelte.ts';
@@ -25,7 +26,7 @@
 
 	const SKIP_SEC = 5;
 	// The keys of the panels that take the video's place.
-	const PANEL_KEYS = new Set(['j', 'ArrowDown', 'k', 'ArrowUp', 'g']);
+	const PANEL_KEYS = new Set(['j', 'ArrowDown', 'k', 'ArrowUp', 'g', 'v']);
 
 	let muted = $state(true);
 	let paused = $state(false);
@@ -51,11 +52,15 @@
 	const yours = $derived(tagList.tags.map((tag) => tag.name));
 
 	const video = $derived(stream.current);
-	const shape = $derived(video ? shapeOf(video.width, video.height) : 'portrait');
+	const shape = $derived(video?.shape ?? 'portrait');
 
 	// From tablet width up, an upright video stands beside its details and a
 	// landscape one above them; on phones and in fullscreen they go over it.
-	const SHAPE_LAYOUT = { portrait: 'upright', square: 'upright', landscape: 'landscape' } as const;
+	const SHAPE_LAYOUT: Record<VideoShape, 'upright' | 'landscape'> = {
+		portrait: 'upright',
+		square: 'upright',
+		landscape: 'landscape'
+	};
 	const layout = $derived(fullscreen ? 'fullscreen' : SHAPE_LAYOUT[shape]);
 	const LAYOUT = {
 		fullscreen: { stage: '', video: '', details: '', overlay: '' },
@@ -87,6 +92,7 @@
 			{ keys: 'm', action: 'sound' },
 			{ keys: 'u', action: 'videos by this uploader' },
 			{ keys: 't', action: 'tags' },
+			{ keys: 'v', action: 'shorts or videos' },
 			{ keys: 'x', action: 'remove' }
 		];
 		void open();
@@ -98,11 +104,12 @@
 		};
 	});
 
-	// While a filtered list plays, the top bar says which.
+	// While Videos or a filtered list plays, the top bar says which.
 	$effect(() => {
-		const { uploader, tags, untagged } = stream.list;
+		const { kind, uploader, tags, untagged } = stream.list;
 		const parts = tags.map((tag) => `#${tag}`);
 		if (uploader) parts.unshift(`by ${uploaderOf(stream.uploaderName)}`);
+		if (kind === 'video') parts.unshift('videos');
 		if (untagged) parts.push('untagged');
 		shell.status = parts.join(' · ');
 	});
@@ -186,7 +193,14 @@
 	}
 
 	function showAll() {
-		void stream.restart({ ...ALL_VIDEOS, sort: stream.list.sort });
+		void stream.restart({ ...ALL_VIDEOS, sort: stream.list.sort, kind: stream.list.kind });
+	}
+
+	function switchKind() {
+		missing = false;
+		finished = false;
+		linkFailed = false;
+		void stream.restart({ ...stream.list, kind: stream.list.kind === 'short' ? 'video' : 'short' });
 	}
 
 	function togglePlay() {
@@ -252,6 +266,11 @@
 			u: showUploader,
 			t: editTags,
 			x: askToRemove,
+			// Not in fullscreen: the list empties while it loads, and the browser
+			// leaves fullscreen with the video it showed.
+			v: () => {
+				if (!fullscreen) switchKind();
+			},
 			g: () => {
 				if (finished) startOver();
 			}
@@ -262,7 +281,8 @@
 		// that is not shown.
 		if ((missing || finished) && !PANEL_KEYS.has(event.key)) return;
 		const action = actions[event.key];
-		if (!action || (stream.items.length === 0 && !missing)) return;
+		// With no video shown, only switching to the other kind has a meaning.
+		if (!action || (stream.items.length === 0 && !missing && event.key !== 'v')) return;
 		event.preventDefault();
 		void action();
 		if (fullscreen) wake();
@@ -319,14 +339,9 @@
 			{/snippet}
 		</StatePanel>
 	{:else if stream.complete && isFiltered(stream.list)}
-		<NoVideosInFilter onshowall={showAll} />
+		<NoVideosInFilter kind={stream.list.kind} onshowall={showAll} />
 	{:else if stream.complete}
-		<StatePanel title="Nothing here yet. Paste a link and it will be kept on your own disk.">
-			Videos show up here once they are downloaded and ready to play.
-			{#snippet actions()}
-				<a href={resolve('/add')} class={primaryButton}><kbd>3</kbd> add videos</a>
-			{/snippet}
-		</StatePanel>
+		<NoVideosOfKind kind={stream.list.kind} onswitch={switchKind} />
 	{:else}
 		<p class="flex h-full items-center justify-center text-faint">Loading videos…</p>
 	{/if}
@@ -443,7 +458,12 @@
 
 		{#if !fullscreen}
 			<aside class="hidden w-46 shrink-0 overflow-hidden border-l border-line bg-bg p-3 xl:block">
-				<Filmstrip items={stream.items} position={stream.position} onpick={(i) => stream.go(i)} />
+				<Filmstrip
+					items={stream.items}
+					position={stream.position}
+					kind={stream.list.kind}
+					onpick={(i) => stream.go(i)}
+				/>
 			</aside>
 		{/if}
 

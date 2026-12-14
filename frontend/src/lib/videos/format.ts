@@ -1,14 +1,3 @@
-export type Shape = 'portrait' | 'landscape' | 'square';
-
-// Most saved videos are vertical, so a missing size is treated as portrait.
-export function shapeOf(width: number | null, height: number | null): Shape {
-	if (!width || !height) return 'portrait';
-	const ratio = width / height;
-	if (ratio > 1.1) return 'landscape';
-	if (ratio < 0.9) return 'portrait';
-	return 'square';
-}
-
 export function formatDuration(seconds: number | null): string {
 	if (seconds === null || seconds < 0) return '';
 	const whole = Math.round(seconds);

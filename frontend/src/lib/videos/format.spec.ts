@@ -3,25 +3,10 @@ import {
 	formatDate,
 	formatDuration,
 	formatElapsed,
-	shapeOf,
 	titleOf,
 	uploaderOf,
 	webPageUrl
 } from './format.ts';
-
-describe('shapeOf', () => {
-	it('tells portrait, landscape and square apart', () => {
-		expect(shapeOf(1080, 1920)).toBe('portrait');
-		expect(shapeOf(3840, 2160)).toBe('landscape');
-		expect(shapeOf(1080, 1080)).toBe('square');
-		expect(shapeOf(320, 240)).toBe('landscape');
-	});
-
-	it('treats an unknown size as portrait', () => {
-		expect(shapeOf(null, null)).toBe('portrait');
-		expect(shapeOf(0, 1920)).toBe('portrait');
-	});
-});
 
 describe('formatDuration', () => {
 	it('shows minutes and seconds, and hours only when needed', () => {

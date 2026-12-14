@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from localreel.adapters.orm import VideoORM
 from localreel.domain.exceptions import InvalidTag
-from localreel.domain.value_objects import Tag, VideoSource, VideoStatus
+from localreel.domain.value_objects import Tag, VideoShape, VideoSource, VideoStatus
 from localreel.views.dtos import (
     QueueItem,
     QueuePage,
@@ -17,6 +17,7 @@ from localreel.views.dtos import (
     TagCount,
     TagCounts,
     VideoCard,
+    VideoKind,
     VideoPage,
     VideoSort,
 )
@@ -61,6 +62,7 @@ class VideoView:
             VideoORM.source_duration_sec,
             VideoORM.source_width,
             VideoORM.source_height,
+            VideoORM.shape,
             VideoORM.source,
             VideoORM.source_url,
             VideoORM.file_path,
@@ -91,6 +93,7 @@ class VideoView:
             duration_sec=row.source_duration_sec,
             width=row.source_width,
             height=row.source_height,
+            shape=row.shape,
             source=row.source,
             source_url=row.source_url,
             saved_at=row.created_at,
@@ -117,6 +120,7 @@ class VideoView:
         uploader_id: str | None,
         tags: frozenset[Tag],
         untagged: bool,
+        kind: VideoKind | None,
     ) -> VideoPage:
         query = self._filtered(
             self._card_query(),
@@ -124,6 +128,7 @@ class VideoView:
             uploader_id=uploader_id,
             tags=tags,
             untagged=untagged,
+            kind=kind,
         )
         if before is None:
             return self._page(query, sort=sort, after=after, limit=limit)
@@ -135,7 +140,8 @@ class VideoView:
         return VideoPage(items=page.items[::-1], next_cursor=page.next_cursor)
 
     # One uploader's videos (source with uploader_id), the ones carrying every
-    # tag given, or the untagged ones; the list and the counts alike.
+    # tag given, or the untagged ones, and Shorts or Videos; the list and the
+    # counts alike.
     @staticmethod
     def _filtered(
         query: Select[tuple[Any, ...]],
@@ -144,6 +150,7 @@ class VideoView:
         uploader_id: str | None,
         tags: frozenset[Tag],
         untagged: bool,
+        kind: VideoKind | None,
     ) -> Select[tuple[Any, ...]]:
         if source is not None:
             query = query.where(VideoORM.source == source)
@@ -154,6 +161,10 @@ class VideoView:
             query = query.where(VideoORM.tags.contains(names))
         if untagged:
             query = query.where(func.cardinality(VideoORM.tags) == 0)
+        if kind is VideoKind.VIDEO:
+            query = query.where(VideoORM.shape == VideoShape.LANDSCAPE)
+        elif kind is VideoKind.SHORT:
+            query = query.where(VideoORM.shape != VideoShape.LANDSCAPE)
         return query
 
     def _page(
@@ -193,6 +204,7 @@ class VideoView:
         uploader_id: str | None,
         tags: frozenset[Tag],
         untagged: bool,
+        kind: VideoKind | None,
     ) -> TagCounts:
         def ready(query: Select[tuple[Any, ...]]) -> Select[tuple[Any, ...]]:
             return self._filtered(
@@ -201,6 +213,7 @@ class VideoView:
                 uploader_id=uploader_id,
                 tags=tags,
                 untagged=untagged,
+                kind=kind,
             )
 
         names = ready(select(func.unnest(VideoORM.tags).label("name"))).subquery()

@@ -7,7 +7,7 @@ from localreel.adapters.orm import VideoORM
 from localreel.adapters.repository import PostgresVideoRepository
 from localreel.domain.exceptions import DuplicateVideo, VideoNotFound
 from localreel.domain.repository import PendingVideo
-from localreel.domain.value_objects import Tag, VideoSource, VideoStatus
+from localreel.domain.value_objects import Tag, VideoShape, VideoSource, VideoStatus
 from tests.factories import STARTED, SourceMetadataFactory, VideoFactory
 
 
@@ -106,6 +106,7 @@ class TestPostgresVideoRepository:
             assert loaded.file_path == "a.webm"
             assert loaded.thumbnail_path == "a.webp"
             assert loaded.source_metadata == metadata
+            assert loaded.shape is VideoShape.LANDSCAPE
 
     def test_save_writes_the_tags(
         self, session: Session, session_factory: sessionmaker[Session]

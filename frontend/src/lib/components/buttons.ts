@@ -13,9 +13,10 @@ export const controlButton =
 	'min-h-control border border-line-strong bg-bg/60 px-2 text-fg md:px-3 hover:border-accent hover:text-fg-strong disabled:cursor-not-allowed disabled:opacity-50';
 
 // An action in a bar, among its text (filter, select, the order, theme):
-// plain text; accent and underlined while it is on (`aria-pressed`).
+// plain text; accent and underlined while it is on (`aria-pressed`), or
+// while it names the current choice (`data-current`).
 export const textButton =
-	'inline-flex items-center gap-1 py-1 text-faint hover:text-fg aria-pressed:text-accent aria-pressed:underline aria-pressed:underline-offset-4 disabled:cursor-not-allowed disabled:opacity-50';
+	'inline-flex items-center gap-1 py-1 text-faint hover:text-fg aria-pressed:text-accent aria-pressed:underline aria-pressed:underline-offset-4 data-current:text-accent data-current:underline data-current:underline-offset-4 disabled:cursor-not-allowed disabled:opacity-50';
 
 // A small action on a tile, quiet until hovered (the Library's remove).
 export const tileButton =

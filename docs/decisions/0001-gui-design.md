@@ -10,6 +10,13 @@
 > a shortcut key, Tab or a pause; a swipe or a scroll changes the video
 > without showing them. Next and previous have no button: a scroll or a
 > swipe, or the filmstrip on wide screens.
+>
+> **Note 2026-12-14 ([0013](./0013-shorts-and-videos.md)):** the Library
+> shows Shorts or Videos. Videos have wide tiles of their own, in the
+> Library and the Feed's filmstrip, so a video known to be wide gets a wide
+> tile, and the "wide" badge is gone (the exceptions are in 0013's failure
+> modes). The Feed's `v` (Shorts or Videos) has no control of its own while
+> a video plays: the Library's switch is its control.
 
 ## Decision
 

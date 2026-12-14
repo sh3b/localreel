@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
-	import type { VideoCard, VideoSort } from '#lib/api/client.ts';
+	import type { VideoCard, VideoKind, VideoSort } from '#lib/api/client.ts';
 	import {
 		primaryButton,
 		secondaryButton,
@@ -9,15 +9,16 @@
 		tileButton
 	} from '#lib/components/buttons.ts';
 	import Editor from '#lib/components/Editor.svelte';
-	import SortSwitch from '#lib/components/library/SortSwitch.svelte';
 	import TagBar from '#lib/components/library/TagBar.svelte';
 	import TileContent from '#lib/components/library/TileContent.svelte';
 	import NoVideosInFilter from '#lib/components/NoVideosInFilter.svelte';
+	import NoVideosOfKind from '#lib/components/NoVideosOfKind.svelte';
 	import RemoveVideoDialog from '#lib/components/RemoveVideoDialog.svelte';
 	import { bar, controlRow } from '#lib/components/rows.ts';
 	import StatePanel from '#lib/components/StatePanel.svelte';
 	import TagBox from '#lib/components/TagBox.svelte';
 	import TextChip from '#lib/components/TextChip.svelte';
+	import TextSwitch from '#lib/components/TextSwitch.svelte';
 	import { isTyping } from '#lib/shell/keyboard.ts';
 	import { shell } from '#lib/shell/shell.svelte.ts';
 	import { TagList } from '#lib/tags/list.svelte.ts';
@@ -104,6 +105,7 @@
 					]
 				: []),
 			{ keys: 's', action: 'change order' },
+			{ keys: 'v', action: 'shorts or videos' },
 			{ keys: '/', action: 'filter by tag' },
 			...(stream.list.uploader ? [{ keys: 'u', action: 'every uploader' }] : []),
 			{ keys: 'x', action: 'remove' }
@@ -143,8 +145,8 @@
 		void goto(resolve('/'));
 	}
 
-	// Every change of order or filter starts at the first tile, with nothing
-	// selected: the selected videos may no longer be in the list.
+	// Every change of order, kind or filter starts at the first tile, with
+	// nothing selected: the selected videos may no longer be in the list.
 	function show(list: VideoList) {
 		focused = 0;
 		stopSelecting();
@@ -153,6 +155,18 @@
 
 	function changeOrder(sort: VideoSort) {
 		show({ ...stream.list, sort });
+	}
+
+	// Many small tall tiles for Shorts; fewer, bigger wide ones for Videos,
+	// one per row on a phone.
+	const GRID: Record<VideoKind, string> = {
+		short:
+			'grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] md:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))]',
+		video: 'grid-cols-[repeat(auto-fill,minmax(16rem,1fr))]'
+	};
+
+	function changeKind(kind: VideoKind) {
+		show({ ...stream.list, kind });
 	}
 
 	function showEveryone() {
@@ -243,6 +257,11 @@
 		if (event.key === 's') {
 			event.preventDefault();
 			changeOrder(stream.list.sort === 'newest' ? 'oldest' : 'newest');
+			return;
+		}
+		if (event.key === 'v') {
+			event.preventDefault();
+			changeKind(stream.list.kind === 'short' ? 'video' : 'short');
 			return;
 		}
 		if (event.key === 'u' && stream.list.uploader) {
@@ -344,8 +363,26 @@
 			>
 				select
 			</button>
-			<span class="text-faint">sort:</span>
-			<SortSwitch value={stream.list.sort} onchange={changeOrder} />
+			<span class="hidden text-faint md:inline">show:</span>
+			<TextSwitch
+				label="Shorts or videos"
+				options={[
+					{ value: 'short', label: 'shorts' },
+					{ value: 'video', label: 'videos' }
+				]}
+				value={stream.list.kind}
+				onchange={changeKind}
+			/>
+			<span class="hidden text-faint md:inline">sort:</span>
+			<TextSwitch
+				label="Order"
+				options={[
+					{ value: 'newest', label: 'newest' },
+					{ value: 'oldest', label: 'oldest' }
+				]}
+				value={stream.list.sort}
+				onchange={changeOrder}
+			/>
 			{#if stream.removeFailed}
 				<p class="ml-auto truncate text-danger">The video could not be removed; try again.</p>
 			{/if}
@@ -400,14 +437,15 @@
 					{/snippet}
 				</StatePanel>
 			{:else if stream.complete && isFiltered(stream.list)}
-				<NoVideosInFilter onshowall={() => show({ ...ALL_VIDEOS, sort: stream.list.sort })} />
+				<NoVideosInFilter
+					kind={stream.list.kind}
+					onshowall={() => show({ ...ALL_VIDEOS, sort: stream.list.sort, kind: stream.list.kind })}
+				/>
 			{:else if stream.complete}
-				<StatePanel title="Your library is empty.">
-					Videos you add show up here once they are ready to play.
-					{#snippet actions()}
-						<a href={resolve('/add')} class={primaryButton}><kbd>3</kbd> add videos</a>
-					{/snippet}
-				</StatePanel>
+				<NoVideosOfKind
+					kind={stream.list.kind}
+					onswitch={() => changeKind(stream.list.kind === 'short' ? 'video' : 'short')}
+				/>
 			{:else}
 				<p class="flex h-full items-center justify-center text-faint">Loading the library…</p>
 			{/if}
@@ -415,7 +453,7 @@
 			<ul
 				bind:this={grid}
 				aria-label="Videos"
-				class="grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-3 p-3 md:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] md:gap-tile md:p-4"
+				class={['grid gap-3 p-3 md:gap-tile md:p-4', GRID[stream.list.kind]]}
 			>
 				{#each stream.items as video, index (video.id)}
 					<li class="flex flex-col gap-1">
@@ -431,7 +469,7 @@
 							aria-pressed={selecting ? selected.has(video.id) : undefined}
 							class="relative block w-full outline-offset-2"
 						>
-							<TileContent {video} />
+							<TileContent {video} kind={stream.list.kind} />
 							<!-- A border, not an outline: the outline shows the focus. -->
 							{#if selected.has(video.id)}
 								<span class="absolute inset-0 border-4 border-accent" aria-hidden="true"></span>

@@ -318,6 +318,7 @@ export interface components {
 			width: number | null;
 			/** Height */
 			height: number | null;
+			shape: components['schemas']['VideoShape'];
 			source: components['schemas']['VideoSource'];
 			/** Source Url */
 			source_url: string;
@@ -331,6 +332,11 @@ export interface components {
 			/** Thumbnail Url */
 			thumbnail_url: string | null;
 		};
+		/**
+		 * VideoKind
+		 * @enum {string}
+		 */
+		VideoKind: 'short' | 'video';
 		/** VideoPage */
 		VideoPage: {
 			/** Items */
@@ -338,6 +344,11 @@ export interface components {
 			/** Next Cursor */
 			next_cursor: string | null;
 		};
+		/**
+		 * VideoShape
+		 * @enum {string}
+		 */
+		VideoShape: 'portrait' | 'square' | 'landscape';
 		/**
 		 * VideoSort
 		 * @enum {string}
@@ -397,6 +408,7 @@ export interface operations {
 				uploader_id?: string | null;
 				tag?: string[] | null;
 				untagged?: boolean;
+				kind?: components['schemas']['VideoKind'] | null;
 			};
 			header?: never;
 			path?: never;
@@ -670,6 +682,7 @@ export interface operations {
 				uploader_id?: string | null;
 				tag?: string[] | null;
 				untagged?: boolean;
+				kind?: components['schemas']['VideoKind'] | null;
 			};
 			header?: never;
 			path?: never;

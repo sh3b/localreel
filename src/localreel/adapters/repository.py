@@ -120,6 +120,7 @@ class PostgresVideoRepository(AbstractVideoRepository):
             error=row.error,
             download_started_at=row.download_started_at,
             tags=frozenset(Tag(name) for name in row.tags),
+            shape=row.shape,
         )
 
     @staticmethod
@@ -136,6 +137,7 @@ class PostgresVideoRepository(AbstractVideoRepository):
             error=video.error,
             download_started_at=video.download_started_at,
             tags=sorted(tag.name for tag in video.tags),
+            shape=video.shape,
         )
 
         metadata = video.source_metadata

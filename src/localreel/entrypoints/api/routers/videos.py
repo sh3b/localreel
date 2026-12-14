@@ -34,6 +34,7 @@ from localreel.views.dtos import (
     SavedLink,
     TagCounts,
     VideoCard,
+    VideoKind,
     VideoPage,
     VideoSort,
 )
@@ -197,6 +198,8 @@ def list_videos(
     # Only the videos carrying every one.
     tag: Annotated[list[str] | None, Query()] = None,
     untagged: bool = False,
+    # Shorts (tall or square) or Videos (wide); both when not given.
+    kind: VideoKind | None = None,
 ) -> VideoPage:
     if after is not None and before is not None:
         # The shape of FastAPI's own 422, which the schema declares.
@@ -220,6 +223,7 @@ def list_videos(
         uploader_id=uploader_id,
         tags=Tag.parse_all(tag or []),
         untagged=untagged,
+        kind=kind,
     )
 
 
@@ -286,6 +290,7 @@ def tag_counts(
     uploader_id: Annotated[str | None, Query(min_length=1)] = None,
     tag: Annotated[list[str] | None, Query()] = None,
     untagged: bool = False,
+    kind: VideoKind | None = None,
 ) -> TagCounts:
     _check_filter(source, uploader_id, tag, untagged)
     return view.tag_counts(
@@ -293,4 +298,5 @@ def tag_counts(
         uploader_id=uploader_id,
         tags=Tag.parse_all(tag or []),
         untagged=untagged,
+        kind=kind,
     )

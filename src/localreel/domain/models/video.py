@@ -9,6 +9,7 @@ from localreel.domain.value_objects import (
     SourceMetadata,
     SourceURL,
     Tag,
+    VideoShape,
     VideoSource,
     VideoStatus,
 )
@@ -36,6 +37,7 @@ class Video:
         error: str | None,
         tags: frozenset[Tag],
         download_started_at: datetime | None,
+        shape: VideoShape | None,
     ) -> None:
         self.id = id
         self.source = source
@@ -49,6 +51,7 @@ class Video:
         self.error = error
         self.tags = tags
         self.download_started_at = download_started_at
+        self.shape = shape
 
         self.purged = False
         self.events: list[Event] = []
@@ -68,6 +71,7 @@ class Video:
             error=None,
             tags=frozenset(),
             download_started_at=None,
+            shape=None,
         )
         video.add_tags(tags)
         return video
@@ -88,6 +92,7 @@ class Video:
         self.file_path = file_path
         self.thumbnail_path = thumbnail_path
         self.source_metadata = metadata
+        self.shape = VideoShape.of(metadata.width, metadata.height)
 
     def mark_failed(self, reason: str) -> None:
         self._fail(reason)

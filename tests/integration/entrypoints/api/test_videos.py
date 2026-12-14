@@ -562,6 +562,27 @@ class TestListVideos:
 
         assert [card["id"] for card in page["items"]] == [str(video.id)]
 
+    def test_lists_the_shorts_or_the_videos(
+        self, client: TestClient, session: Session
+    ) -> None:
+        tall = SourceMetadataFactory.build(width=720, height=1280)
+        short = self._ready(session, "https://youtu.be/jNQXAC9IVRw", metadata=tall)
+        video = self._ready(session, "https://youtu.be/dQw4w9WgXcQ")
+
+        shorts = client.get("/api/videos", params={"kind": "short"}).json()
+        videos = client.get("/api/videos", params={"kind": "video"}).json()
+        counts = client.get("/api/tags", params={"kind": "short"}).json()
+
+        assert [card["id"] for card in shorts["items"]] == [str(short.id)]
+        assert [card["id"] for card in videos["items"]] == [str(video.id)]
+        assert counts["videos"] == 1
+
+    @pytest.mark.parametrize("path", ["/api/videos", "/api/tags"])
+    def test_rejects_an_unknown_kind(self, client: TestClient, path: str) -> None:
+        response = client.get(path, params={"kind": "reel"})
+
+        assert response.status_code == 422
+
     @pytest.mark.parametrize("path", ["/api/videos", "/api/tags"])
     def test_rejects_a_tag_with_untagged(self, client: TestClient, path: str) -> None:
         response = client.get(path, params={"tag": "cooking", "untagged": "true"})

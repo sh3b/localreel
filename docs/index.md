@@ -64,3 +64,4 @@ Decision records are read when a change touches their subject.
 | [0010](./decisions/0010-outbox.md) | An outbox for reactions after the commit | Proposed |
 | [0011](./decisions/0011-posts-with-several-videos.md) | Posts with several videos | Proposed |
 | [0012](./decisions/0012-how-the-ui-is-tested.md) | How the UI is tested | Proposed |
+| [0013](./decisions/0013-shorts-and-videos.md) | Shorts and Videos | Accepted |

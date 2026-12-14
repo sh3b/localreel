@@ -9,6 +9,25 @@ from urllib.parse import parse_qs, urlsplit
 from localreel.domain.exceptions import InvalidTag, UnsupportedSource
 
 
+class VideoShape(StrEnum):
+    PORTRAIT = "portrait"
+    SQUARE = "square"
+    LANDSCAPE = "landscape"
+
+    @classmethod
+    def of(cls, width: int | None, height: int | None) -> VideoShape:
+        """More than 1.1 times as wide as tall is landscape, at least 0.9 is
+        square. A video of unknown size counts as portrait: most are tall."""
+        if not width or not height:
+            return cls.PORTRAIT
+        ratio = width / height
+        if ratio > 1.1:
+            return cls.LANDSCAPE
+        if ratio >= 0.9:
+            return cls.SQUARE
+        return cls.PORTRAIT
+
+
 class VideoStatus(StrEnum):
     PENDING = "PENDING"
     DOWNLOADING = "DOWNLOADING"

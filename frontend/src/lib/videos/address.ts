@@ -16,6 +16,7 @@ const SOURCES: Record<VideoSource, true> = {
 // `untagged` is left out too, as the API would refuse both.
 export function listFrom(link: URLSearchParams): VideoList {
 	const sort = link.get('sort') === 'oldest' ? 'oldest' : 'newest';
+	const kind = link.get('kind') === 'video' ? 'video' : 'short';
 	const tags: string[] = [];
 	for (const text of link.getAll('tag')) {
 		const tag = tagOf(text);
@@ -29,12 +30,13 @@ export function listFrom(link: URLSearchParams): VideoList {
 	if (source && uploaderId && isVideoSource(source)) {
 		uploader = { source, uploader_id: uploaderId, name: null };
 	}
-	return { sort, uploader, tags, untagged };
+	return { sort, kind, uploader, tags, untagged };
 }
 
-export function listParams({ sort, uploader, tags, untagged }: VideoList): URLSearchParams {
+export function listParams({ sort, kind, uploader, tags, untagged }: VideoList): URLSearchParams {
 	const params = new URLSearchParams();
 	if (sort !== 'newest') params.set('sort', sort);
+	if (kind !== 'short') params.set('kind', kind);
 	if (uploader) {
 		params.set('source', uploader.source);
 		params.set('uploader_id', uploader.uploader_id);
