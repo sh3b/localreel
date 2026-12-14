@@ -2,17 +2,26 @@ from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid7
 
+import pytest
 from sqlalchemy.orm import Session
 
 from localreel.adapters.orm import VideoORM
 from localreel.adapters.repository import PostgresVideoRepository
 from localreel.domain.models.video import Video
-from localreel.domain.value_objects import SourceMetadata, Tag, VideoSource, VideoStatus
+from localreel.domain.value_objects import (
+    SourceMetadata,
+    Tag,
+    VideoShape,
+    VideoSource,
+    VideoStatus,
+)
 from localreel.views.dtos import (
     QueueTotals,
     SavedLink,
     TagCount,
     VideoCard,
+    VideoKind,
+    VideoPage,
     VideoSort,
 )
 from localreel.views.videos import VideoView
@@ -110,6 +119,7 @@ class TestListVideos:
             uploader_id=None,
             tags=frozenset(),
             untagged=False,
+            kind=None,
         )
 
         assert [card.id for card in page.items] == [newest.id, middle.id]
@@ -130,6 +140,7 @@ class TestListVideos:
             uploader_id=None,
             tags=frozenset(),
             untagged=False,
+            kind=None,
         )
 
         assert len(page.items) == 2
@@ -196,6 +207,7 @@ class TestListVideos:
             uploader_id=None,
             tags=frozenset(),
             untagged=False,
+            kind=None,
         )
 
         assert [card.id for card in page.items] == [newer.id]
@@ -216,6 +228,7 @@ class TestListVideos:
             uploader_id=None,
             tags=frozenset(),
             untagged=False,
+            kind=None,
         )
 
         assert page.items == []
@@ -300,6 +313,80 @@ class TestListVideos:
         cards = self._cards(video_view, tags=frozenset({Tag("cooking"), Tag("pasta")}))
 
         assert [card.id for card in cards] == [both.id]
+
+    @pytest.mark.parametrize(
+        ("width", "height", "shape"),
+        [
+            (1080, 1920, VideoShape.PORTRAIT),
+            (1080, 1080, VideoShape.SQUARE),
+            (3840, 2160, VideoShape.LANDSCAPE),
+        ],
+    )
+    def test_a_card_carries_its_shape(
+        self,
+        session: Session,
+        video_view: VideoView,
+        width: int,
+        height: int,
+        shape: VideoShape,
+    ) -> None:
+        metadata = SourceMetadataFactory.build(width=width, height=height)
+        self._ready(session, "https://youtu.be/jNQXAC9IVRw", metadata=metadata)
+
+        [card] = self._cards(video_view)
+
+        assert card.shape is shape
+
+    def test_shorts_are_tall_square_or_of_unknown_size(
+        self, session: Session, video_view: VideoView
+    ) -> None:
+        def sized(url: str, width: int | None, height: int | None) -> Video:
+            metadata = SourceMetadataFactory.build(width=width, height=height)
+            return self._ready(session, url, metadata=metadata)
+
+        tall = sized("https://youtu.be/jNQXAC9IVRw", 720, 1280)
+        square = sized("https://youtu.be/dQw4w9WgXcQ", 1100, 1000)
+        unknown = sized("https://youtu.be/9bZkp7q19f0", None, None)
+        wide = sized("https://youtu.be/kJQP7kiw5Fk", 1101, 1000)
+
+        shorts = self._cards(video_view, sort=VideoSort.OLDEST, kind=VideoKind.SHORT)
+        videos = self._cards(video_view, kind=VideoKind.VIDEO)
+
+        assert [card.id for card in shorts] == [tall.id, square.id, unknown.id]
+        assert [card.id for card in videos] == [wide.id]
+
+    def test_a_kind_and_a_tag_both_apply_across_pages(
+        self, session: Session, video_view: VideoView
+    ) -> None:
+        tall = SourceMetadataFactory.build(width=720, height=1280)
+        first = self._ready(
+            session, "https://youtu.be/jNQXAC9IVRw", metadata=tall, tags=["cooking"]
+        )
+        self._ready(session, "https://youtu.be/dQw4w9WgXcQ", tags=["cooking"])
+        self._ready(session, "https://youtu.be/9bZkp7q19f0", metadata=tall)
+        second = self._ready(
+            session, "https://youtu.be/kJQP7kiw5Fk", metadata=tall, tags=["cooking"]
+        )
+
+        def page(after: UUID | None) -> VideoPage:
+            return video_view.list_videos(
+                sort=VideoSort.OLDEST,
+                after=after,
+                before=None,
+                limit=1,
+                source=None,
+                uploader_id=None,
+                tags=frozenset({Tag("cooking")}),
+                untagged=False,
+                kind=VideoKind.SHORT,
+            )
+
+        one = page(None)
+        two = page(one.next_cursor)
+
+        assert [card.id for card in one.items] == [first.id]
+        assert [card.id for card in two.items] == [second.id]
+        assert two.next_cursor is None
 
     def test_lists_only_the_untagged_videos(
         self, session: Session, video_view: VideoView
@@ -425,6 +512,7 @@ class TestListVideos:
         uploader_id: str | None = None,
         tags: frozenset[Tag] = frozenset(),
         untagged: bool = False,
+        kind: VideoKind | None = None,
     ) -> list[VideoCard]:
         page = video_view.list_videos(
             sort=sort,
@@ -435,6 +523,7 @@ class TestListVideos:
             uploader_id=uploader_id,
             tags=tags,
             untagged=untagged,
+            kind=kind,
         )
         return page.items
 
@@ -500,7 +589,11 @@ class TestTagCounts:
         session.commit()
 
         counts = video_view.tag_counts(
-            source=None, uploader_id=None, tags=frozenset(), untagged=False
+            source=None,
+            uploader_id=None,
+            tags=frozenset(),
+            untagged=False,
+            kind=None,
         )
 
         assert counts.tags == [
@@ -509,6 +602,26 @@ class TestTagCounts:
             TagCount(name="pasta", count=1),
         ]
         assert (counts.videos, counts.untagged) == (3, 1)
+
+    def test_counts_only_the_kind_shown(
+        self, session: Session, video_view: VideoView
+    ) -> None:
+        tall = SourceMetadataFactory.build(width=720, height=1280)
+        TestListVideos._ready(
+            session, "https://youtu.be/jNQXAC9IVRw", metadata=tall, tags=["cooking"]
+        )
+        TestListVideos._ready(session, "https://youtu.be/dQw4w9WgXcQ", tags=["pasta"])
+
+        counts = video_view.tag_counts(
+            source=None,
+            uploader_id=None,
+            tags=frozenset(),
+            untagged=False,
+            kind=VideoKind.SHORT,
+        )
+
+        assert counts.tags == [TagCount(name="cooking", count=1)]
+        assert (counts.videos, counts.untagged) == (1, 0)
 
     def test_counts_within_the_filter(
         self, session: Session, video_view: VideoView
@@ -526,6 +639,7 @@ class TestTagCounts:
             uploader_id=None,
             tags=frozenset({Tag("cooking")}),
             untagged=False,
+            kind=None,
         )
 
         assert counts.tags == [

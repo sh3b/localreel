@@ -15,7 +15,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-from localreel.domain.value_objects import VideoSource, VideoStatus
+from localreel.domain.value_objects import VideoShape, VideoSource, VideoStatus
 
 
 class Base(DeclarativeBase):
@@ -64,6 +64,9 @@ class VideoORM(Base):
     source_duration_sec: Mapped[int | None] = mapped_column(Integer)
     source_width: Mapped[int | None] = mapped_column(Integer)
     source_height: Mapped[int | None] = mapped_column(Integer)
+    shape: Mapped[VideoShape | None] = mapped_column(
+        Enum(VideoShape, name="video_shape", native_enum=False, length=32)
+    )
     source_raw: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     error: Mapped[str | None] = mapped_column(Text)
     tags: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}")

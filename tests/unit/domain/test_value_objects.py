@@ -4,6 +4,7 @@ from localreel.domain.exceptions import InvalidTag, UnsupportedSource
 from localreel.domain.value_objects import (
     SourceURL,
     Tag,
+    VideoShape,
     VideoSource,
 )
 
@@ -169,3 +170,31 @@ class TestTagParseAll:
         tags = Tag.parse_all(["cooking #Pasta", "  ", "COOKING"])
 
         assert tags == {Tag("cooking"), Tag("pasta")}
+
+
+class TestVideoShapeOf:
+    @pytest.mark.parametrize(
+        ("width", "height", "shape"),
+        [
+            (1080, 1920, VideoShape.PORTRAIT),
+            (3840, 2160, VideoShape.LANDSCAPE),
+            (1080, 1080, VideoShape.SQUARE),
+            (1100, 1000, VideoShape.SQUARE),
+            (1101, 1000, VideoShape.LANDSCAPE),
+            (900, 1000, VideoShape.SQUARE),
+            (899, 1000, VideoShape.PORTRAIT),
+        ],
+    )
+    def test_tells_the_shapes_apart(
+        self, width: int, height: int, shape: VideoShape
+    ) -> None:
+        assert VideoShape.of(width, height) is shape
+
+    @pytest.mark.parametrize(
+        ("width", "height"),
+        [(None, None), (1920, None), (None, 1920), (0, 1920), (1920, 0)],
+    )
+    def test_an_unknown_size_is_portrait(
+        self, width: int | None, height: int | None
+    ) -> None:
+        assert VideoShape.of(width, height) is VideoShape.PORTRAIT

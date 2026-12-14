@@ -188,6 +188,22 @@
               "default": false,
               "title": "Untagged"
             }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/VideoKind"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
           }
         ],
         "responses": {
@@ -519,6 +535,22 @@
               "type": "boolean",
               "default": false,
               "title": "Untagged"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/VideoKind"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
             }
           }
         ],
@@ -995,6 +1027,9 @@
             ],
             "title": "Height"
           },
+          "shape": {
+            "$ref": "#/components/schemas/VideoShape"
+          },
           "source": {
             "$ref": "#/components/schemas/VideoSource"
           },
@@ -1035,6 +1070,7 @@
           "duration_sec",
           "width",
           "height",
+          "shape",
           "source",
           "source_url",
           "saved_at",
@@ -1042,6 +1078,14 @@
           "thumbnail_url"
         ],
         "title": "VideoCard"
+      },
+      "VideoKind": {
+        "type": "string",
+        "enum": [
+          "short",
+          "video"
+        ],
+        "title": "VideoKind"
       },
       "VideoPage": {
         "properties": {
@@ -1071,6 +1115,15 @@
           "next_cursor"
         ],
         "title": "VideoPage"
+      },
+      "VideoShape": {
+        "type": "string",
+        "enum": [
+          "portrait",
+          "square",
+          "landscape"
+        ],
+        "title": "VideoShape"
       },
       "VideoSort": {
         "type": "string",

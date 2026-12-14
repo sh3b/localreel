@@ -9,13 +9,14 @@ const JAWED: Uploader = {
 };
 
 describe('listFrom', () => {
-	it('reads the order, the uploader and the tags', () => {
+	it('reads the order, the kind, the uploader and the tags', () => {
 		const link = new URLSearchParams(
-			'sort=oldest&source=YOUTUBE&uploader_id=UC4QobU6STFB0P71PMvOGN5A&tag=pasta&tag=cooking'
+			'sort=oldest&kind=video&source=YOUTUBE&uploader_id=UC4QobU6STFB0P71PMvOGN5A&tag=pasta&tag=cooking'
 		);
 
 		expect(listFrom(link)).toEqual({
 			sort: 'oldest',
+			kind: 'video',
 			uploader: JAWED,
 			tags: ['cooking', 'pasta'],
 			untagged: false
@@ -42,6 +43,12 @@ describe('listFrom', () => {
 		expect(listFrom(link).tags).toEqual(['cooking']);
 	});
 
+	it('reads Videos, and Shorts for anything else', () => {
+		expect(listFrom(new URLSearchParams('kind=video')).kind).toBe('video');
+		expect(listFrom(new URLSearchParams('kind=reel')).kind).toBe('short');
+		expect(listFrom(new URLSearchParams('')).kind).toBe('short');
+	});
+
 	it('reads the untagged videos, but not together with tags', () => {
 		expect(listFrom(new URLSearchParams('untagged=true')).untagged).toBe(true);
 		expect(listFrom(new URLSearchParams('untagged=true&tag=cooking')).untagged).toBe(false);
@@ -56,6 +63,7 @@ describe('listParams', () => {
 	it('is read back as the same list', () => {
 		const params = listParams({
 			sort: 'oldest',
+			kind: 'video',
 			uploader: { ...JAWED, name: 'jawed' },
 			tags: ['cooking', 'pasta'],
 			untagged: false
@@ -63,6 +71,7 @@ describe('listParams', () => {
 
 		expect(listFrom(params)).toEqual({
 			sort: 'oldest',
+			kind: 'video',
 			uploader: JAWED,
 			tags: ['cooking', 'pasta'],
 			untagged: false

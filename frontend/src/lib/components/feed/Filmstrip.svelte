@@ -1,10 +1,16 @@
 <script lang="ts">
-	import type { VideoCard } from '#lib/api/client.ts';
+	import type { VideoCard, VideoKind } from '#lib/api/client.ts';
+	import { tileAspect } from '#lib/components/tiles.ts';
 	import { titleOf } from '#lib/videos/format.ts';
 
-	type Props = { items: VideoCard[]; position: number; onpick: (index: number) => void };
+	type Props = {
+		items: VideoCard[];
+		position: number;
+		kind: VideoKind;
+		onpick: (index: number) => void;
+	};
 
-	let { items, position, onpick }: Props = $props();
+	let { items, position, kind, onpick }: Props = $props();
 
 	// The current video and the next two.
 	const visible = $derived(
@@ -23,7 +29,8 @@
 			aria-current={current ? 'true' : undefined}
 			aria-label="Play {titleOf(video.title)}"
 			class={[
-				'relative aspect-[3/4] w-full shrink-0 overflow-hidden bg-surface',
+				'relative w-full shrink-0 overflow-hidden bg-surface',
+				tileAspect[kind],
 				current ? 'outline-2 -outline-offset-2 outline-accent' : 'opacity-55 hover:opacity-90'
 			]}
 		>

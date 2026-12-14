@@ -17,7 +17,7 @@ Dependencies point one way: page → state class → API, and page → component
 | **API client** | `lib/api/` | adapter |
 | **Browser helpers** | `applyTheme` in `lib/theme/themes.ts`, `lib/videos/sound.ts`, `isTyping` in `lib/shell/keyboard.ts`, `static/theme.js` | adapter |
 | **Components** | `lib/components/**` | templates |
-| **Look** | `lib/theme/tokens.css`, `app.css`, and `buttons.ts`, `rows.ts`, `fields.ts`, `links.ts` in `lib/components/` | config |
+| **Look** | `lib/theme/tokens.css`, `app.css`, and `buttons.ts`, `rows.ts`, `fields.ts`, `links.ts`, `tiles.ts` in `lib/components/` | config |
 
 ### Pages
 
@@ -78,8 +78,9 @@ Dependencies point one way: page → state class → API, and page → component
 - **Text over a video** uses the media tokens (`from-scrim/90`,
   `text-on-media`, `bg-media-accent`), which stay light on dark in every
   theme.
-- **Proportions** such as `max-w-[60%]` or `aspect-[3/4]` are not theme
-  values, and stay in the markup.
+- **Proportions** such as `max-w-[60%]` are not theme values, and stay in
+  the markup. A tile's proportion, shared by the Library's tiles and the
+  Feed's filmstrip, is `tileAspect` in `tiles.ts`.
 - **Pieces.** Button looks are in `buttons.ts`, row looks in `rows.ts`, and
   the field look (`fieldLook`) in `fields.ts`; *Look and layout* below says
   which kind of control uses which. Anything that reads as a link
@@ -135,14 +136,15 @@ from a width picked for one place.
 
 | Kind | The one piece | Rule |
 |---|---|---|
-| Bar | `bar` (`rows.ts`) | A full-width row, `h-bar` (40 px) tall, with a line across (`border-b` or `border-t`) and 16 px at the sides. It holds text only: the status, `textButton`s and `TextChip`s. |
+| Bar | `bar` (`rows.ts`) | A full-width row, `h-bar` (40 px) tall, with a line across (`border-b` or `border-t`) and 16 px at the sides. It holds text only: the status, `textButton`s, `TextSwitch`es and `TextChip`s. |
 | Row of controls | `controlRow` (`rows.ts`) | A full-width row of 44 px controls, with a line across and 16 px at the sides. Each page decides how it fits a phone, with `flex-wrap` or a grid. |
 | Tabs (Feed, Library, Add) | the layout's `nav`, in the header, or at the bottom on a phone | The current tab is in the accent colour. On a phone the tabs are `h-tabs` (56 px) tall. |
 | Main action | `primaryButton` | One per panel or state. |
 | Other action | `secondaryButton` | |
 | Player control | `controlButton` | On or beside the video: the player's buttons, the Feed editor's `done`, and the Feed's `try again` over the video. |
 | Action on a tile | `tileButton` | Small text under the tile that turns red on hover: the Library's `remove`. |
-| Action in a bar | `textButton` | Plain text with no border, in the accent colour and underlined while it is on (`aria-pressed`): the order shown, `select`. |
+| Action in a bar | `textButton` | Plain text with no border, in the accent colour and underlined while it is on (`aria-pressed`): `select`. |
+| Choice of one in a bar | `TextSwitch` | Its options side by side, the current one on (the order shown, Shorts or Videos). On a phone, only the current one shows (`data-current`), and a tap moves to the next. |
 | Field to type in | `fieldLook` (`fields.ts`); for tags, `TagBox` | An accent border on focus. One line is `min-h-control` tall, with or without chips in it. |
 | Chosen values | in a box, `TagBox`'s chips; as text, `TextChip` | While editing, they sit inside the box before the cursor; otherwise they are text in a bar. In both, `×` removes one and brightens on hover; nothing is deleted. |
 | Suggestions | `TagBox`'s list | They float over the page and never move it, and open away from the controls of their own row. |
@@ -177,6 +179,8 @@ from a width picked for one place.
   - **Removing a video** in the Feed or the Library goes through
     `RemoveVideoDialog`. The Add page's queue removes at once, without
     asking.
+  - **Shorts or Videos with none of that kind** is `NoVideosOfKind`, in the
+    Feed and the Library, with a way to the other kind.
   - **A filtered list with no videos** is `NoVideosInFilter`, in the Feed
     and the Library. The filtered uploader's name is `stream.uploaderName`.
   - **A link out** is an `ExternalLink`. Over the video it takes
@@ -187,10 +191,10 @@ from a width picked for one place.
     out. Its `class` goes on what takes a tap, so the gap between the two
     lets taps through in the overlay. In text, the uploader comes from
     `uploaderOf`.
-  - **The list shown** (its order, uploader and tags) is a `VideoList` in
-    `list.ts`, with `isFiltered`, and `listQuery` for its filters as the API
-    takes them. In an address, `listFrom` reads the list and `listParams`
-    writes it (`address.ts`).
+  - **The list shown** (its order, kind, uploader and tags) is a
+    `VideoList` in `list.ts`, with `isFiltered`, and `listQuery` for its
+    kind and filters as the API takes them. In an address, `listFrom` reads
+    the list and `listParams` writes it (`address.ts`).
   - **A video's tags as text** are `VideoTags`. A box to type tags in, with
     suggestions, is a `TagBox`: in the Feed's editor, the Library's filter,
     the Library's tag bar for the selected videos, and the Add page. The tag

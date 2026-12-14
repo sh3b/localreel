@@ -7,7 +7,13 @@ import pytest
 from localreel.domain.exceptions import InvalidStatusTransition, InvalidTag
 from localreel.domain.messages import Event
 from localreel.domain.models.video import Video
-from localreel.domain.value_objects import SourceURL, Tag, VideoSource, VideoStatus
+from localreel.domain.value_objects import (
+    SourceURL,
+    Tag,
+    VideoShape,
+    VideoSource,
+    VideoStatus,
+)
 from tests.factories import STARTED, SourceMetadataFactory, VideoFactory
 
 
@@ -91,6 +97,19 @@ class TestDownloadTransitions:
         assert video.file_path == "a.webm"
         assert video.thumbnail_path == "a.webp"
         assert video.source_metadata == metadata
+
+    def test_a_video_gets_its_shape_when_it_is_ready(self) -> None:
+        video = VideoFactory.build()
+        video.start_download(at=STARTED)
+        assert video.shape is None
+
+        video.mark_ready(
+            file_path="a.webm",
+            thumbnail_path=None,
+            metadata=SourceMetadataFactory.build(width=720, height=1280),
+        )
+
+        assert video.shape is VideoShape.PORTRAIT
 
     def test_mark_failed_keeps_the_reason(self) -> None:
         video = VideoFactory.build()

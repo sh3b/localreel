@@ -20,6 +20,7 @@ function card(n: number): VideoCard {
 		duration_sec: 10,
 		width: 1080,
 		height: 1920,
+		shape: 'portrait',
 		source: 'YOUTUBE',
 		source_url: `https://youtu.be/${n}`,
 		saved_at: '2026-11-01T00:00:00Z',
@@ -178,6 +179,32 @@ describe('VideoStream', () => {
 		expect(stream.position).toBe(0);
 		expect(stream.list.uploader).toBeNull();
 		expect(server.requests.at(-1)).toMatchObject({ uploader: null, after: null });
+	});
+
+	it('opens the other kind from the top', async () => {
+		const server = fakeServer(30);
+		const stream = new VideoStream(server);
+		await stream.restart(NEWEST);
+		await stream.go(5);
+
+		await stream.open({ ...NEWEST, kind: 'video' });
+
+		expect(stream.position).toBe(0);
+		expect(stream.list.kind).toBe('video');
+		expect(server.requests.at(-1)).toMatchObject({ kind: 'video', after: null });
+	});
+
+	it('reports nothing for a link whose list was replaced before it failed', async () => {
+		const server = fakeServer(30);
+		const link = Promise.withResolvers<VideoCard | null>();
+		const stream = new VideoStream({ ...server, video: () => link.promise });
+
+		const opened = stream.openAt(id(30), NEWEST);
+		await stream.restart({ ...NEWEST, kind: 'video' });
+		link.reject(new Error('down'));
+
+		expect(await opened).toBe('shown');
+		expect(stream.loadFailed).toBe(false);
 	});
 
 	it('names the uploader by the name that was tapped', async () => {

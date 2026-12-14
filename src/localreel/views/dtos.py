@@ -5,12 +5,17 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
-from localreel.domain.value_objects import VideoSource, VideoStatus
+from localreel.domain.value_objects import VideoShape, VideoSource, VideoStatus
 
 
 class VideoSort(StrEnum):
     NEWEST = "newest"
     OLDEST = "oldest"
+
+
+class VideoKind(StrEnum):
+    SHORT = "short"
+    VIDEO = "video"
 
 
 class VideoCard(BaseModel):
@@ -26,6 +31,7 @@ class VideoCard(BaseModel):
     duration_sec: int | None
     width: int | None
     height: int | None
+    shape: VideoShape
     source: VideoSource
     source_url: str
     saved_at: datetime

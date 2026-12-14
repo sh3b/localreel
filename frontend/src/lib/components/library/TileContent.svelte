@@ -1,18 +1,18 @@
 <script lang="ts">
-	import type { VideoCard } from '#lib/api/client.ts';
+	import type { VideoCard, VideoKind } from '#lib/api/client.ts';
+	import { tileAspect } from '#lib/components/tiles.ts';
 	import VideoTags from '#lib/components/VideoTags.svelte';
 	import VideoTitle from '#lib/components/VideoTitle.svelte';
-	import { formatDuration, shapeOf } from '#lib/videos/format.ts';
+	import { formatDuration } from '#lib/videos/format.ts';
 
-	// The inside of a Library tile. Tall for every video: wide ones are cropped
-	// to fill it and marked "wide" so the crop is no surprise.
-	type Props = { video: VideoCard };
+	// The inside of a Library tile. A square Short fills its tall tile by
+	// cropping the sides.
+	type Props = { video: VideoCard; kind: VideoKind };
 
-	let { video }: Props = $props();
-	const wide = $derived(shapeOf(video.width, video.height) === 'landscape');
+	let { video, kind }: Props = $props();
 </script>
 
-<span class="relative block aspect-[3/4] w-full overflow-hidden bg-surface">
+<span class={['relative block w-full overflow-hidden bg-surface', tileAspect[kind]]}>
 	{#if video.thumbnail_url}
 		<img
 			src={video.thumbnail_url}
@@ -21,11 +21,6 @@
 			decoding="async"
 			class="h-full w-full object-cover"
 		/>
-	{/if}
-	{#if wide}
-		<span class="absolute top-1.5 left-1.5 border border-on-media/80 px-1 text-label text-on-media">
-			wide
-		</span>
 	{/if}
 	{#if video.duration_sec !== null}
 		<span class="absolute top-1.5 right-1.5 bg-scrim/70 px-1.5 text-label text-on-media">

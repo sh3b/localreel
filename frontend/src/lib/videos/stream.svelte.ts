@@ -71,9 +71,9 @@ const fromApi: StreamServer = {
 	}
 };
 
-// The ready videos of a list (`VideoList`: an order, and maybe an uploader or
-// tags), and the Feed's place in them. One shared instance, `stream`, so the
-// Feed keeps its place when it is left and opened again.
+// The ready videos of a list (`VideoList`: an order and a kind, and maybe an
+// uploader or tags), and the Feed's place in them. One shared instance,
+// `stream`, so the Feed keeps its place when it is left and opened again.
 export class VideoStream {
 	items = $state<VideoCard[]>([]);
 	list = $state<VideoList>({ ...ALL_VIDEOS });
@@ -170,7 +170,8 @@ export class VideoStream {
 				? await withTimeout((signal) => this.#server.video(id, signal))
 				: null;
 		} catch {
-			if (generation === this.#generation) [this.loadFailed, this.loading] = [true, false];
+			if (generation !== this.#generation) return 'shown';
+			[this.loadFailed, this.loading] = [true, false];
 			return 'failed';
 		}
 		// A restart took over meanwhile: nothing left to report.
@@ -193,6 +194,7 @@ export class VideoStream {
 		return (
 			this.#started &&
 			this.list.sort === list.sort &&
+			this.list.kind === list.kind &&
 			this.list.uploader?.source === list.uploader?.source &&
 			this.list.uploader?.uploader_id === list.uploader?.uploader_id &&
 			this.list.untagged === list.untagged &&
